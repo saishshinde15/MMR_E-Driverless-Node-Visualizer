@@ -1,3 +1,5 @@
+"""Unit tests for node name parsing, CLI text parsing, action reconstruction, and snapshot JSON."""
+
 import json
 import sys
 import unittest
@@ -48,7 +50,10 @@ Endpoint type: SUBSCRIPTION
 
 
 class GraphTests(unittest.TestCase):
+    """Covers dependency-free graph model and CLI output parsing helpers."""
+
     def test_join_and_split_node_name(self):
+        """Verify canonical joining and splitting of ROS namespaces vs node names."""
         self.assertEqual(join_node_name('/', 'turtlesim'), '/turtlesim')
         self.assertEqual(join_node_name('/team', 'teleop'), '/team/teleop')
         self.assertEqual(join_node_name('/team', '/already'), '/already')
@@ -56,6 +61,7 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(split_node_name('/team/teleop'), ('/team', 'teleop'))
 
     def test_is_user_node_filters_viewer_and_cli(self):
+        """Verify internal viewer, DDS unknown placeholders, and ros2cli daemon nodes are hidden."""
         self.assertTrue(is_user_node('/talker'))
         self.assertFalse(is_user_node(''))
         self.assertFalse(is_user_node('/_NODE_NAME_UNKNOWN_'))
@@ -65,6 +71,7 @@ class GraphTests(unittest.TestCase):
         self.assertFalse(is_user_node('/_ros2cli_daemon_0_abc'))
 
     def test_parse_lists_and_info(self):
+        """Verify `cli_backend` parses `ros2 topic list`, `topic info -v`, and `node list`."""
         listed = parse_topic_list(
             '/turtle1/pose [turtlesim/msg/Pose]\n/chatter [std_msgs/msg/String]\n')
         self.assertEqual(listed[0], ('/turtle1/pose', 'turtlesim/msg/Pose'))
@@ -78,6 +85,7 @@ class GraphTests(unittest.TestCase):
             ('/turtlesim', '/teleop'))
 
     def test_extract_actions(self):
+        """Verify `/_action/*` endpoints collapse into `ActionEntry` without polluting plain services."""
         services = [
             ('/fibonacci/_action/send_goal', ['action_tutorials_interfaces/action/Fibonacci_SendGoal']),
             ('/fibonacci/_action/cancel_goal', ['action_msgs/srv/CancelGoal']),
@@ -102,6 +110,7 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(plain_clis, ())
 
     def test_snapshot_dict_shape_and_roundtrip(self):
+        """Verify JSON serialization roundtrip and pure-Python QoS mismatch reason reporting."""
         topic = TopicInfo(
             '/chatter', 'std_msgs/msg/String',
             (Endpoint('/talker', 'RELIABLE', 'VOLATILE', 'KEEP_LAST', 10, 'AUTOMATIC', 50_000_000),),

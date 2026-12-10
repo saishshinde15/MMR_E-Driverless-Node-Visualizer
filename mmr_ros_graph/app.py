@@ -20,6 +20,7 @@ PENDING_ERRORS = ('waiting for the graph', 'waiting for discovery')
 
 
 def _free_port(host, preferred):
+    """Return `preferred` TCP port if free, or let the OS assign an ephemeral free port."""
     probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         probe.bind((host, preferred))
@@ -46,6 +47,7 @@ def _watch_stdin_eof(stop):
 
 
 def _emit_json_line(lock, obj):
+    """Serialize `obj` as one JSON line to stdout under `lock` so worker replies never interleave."""
     text = json.dumps(obj, sort_keys=True)
     with lock:
         sys.stdout.write(text + '\n')
@@ -53,6 +55,7 @@ def _emit_json_line(lock, obj):
 
 
 def _dispatch_rpc(reader, message, write_lock):
+    """Execute one stdin RPC request (`get_params`, `set_param`, `watch_topic`, `describe_interface`, `call_service`, `clear_logs`, `ping`)."""
     req_id = message.get('id')
     op = message.get('op')
     try:
@@ -69,6 +72,14 @@ def _dispatch_rpc(reader, message, write_lock):
             payload = reader.watch_topic(
                 message.get('topic') or '',
                 msg_type=message.get('type') or '',
+            )
+        elif op == 'describe_interface':
+            payload = reader.describe_interface(message.get('type') or '')
+        elif op == 'call_service':
+            payload = reader.call_service(
+                message.get('service') or '',
+                service_type=message.get('type') or '',
+                request=message.get('request'),
             )
         elif op == 'clear_logs':
             reader.clear_logs()
@@ -97,6 +108,7 @@ def worker_main(args=None):
     last_graph = {'text': None}
 
     def on_graph(snapshot):
+        """Emit changed graph snapshots once initial DDS discovery warmup completes."""
         snap_dict = snapshot.to_dict()
         if snap_dict.get('error') in PENDING_ERRORS:
             return
@@ -107,11 +119,14 @@ def worker_main(args=None):
         _emit_json_line(write_lock, {'kind': 'graph', 'payload': snap_dict})
 
     def on_topic(sample):
+        """Forward live topic Hz/echo samples to the parent process."""
         _emit_json_line(write_lock, {'kind': 'topic_sample', 'payload': sample})
 
     def on_log(entry):
+        """Forward filtered `/rosout` log entries to the parent process."""
         _emit_json_line(write_lock, {'kind': 'log', 'payload': entry})
 
+    # Poll ROS discovery faster than the requested outer cadence so changes feel immediate.
     period = getattr(args, 'period', 1.0) if args else 1.0
     poll = max(0.1, min(2.0, float(period or 1.0) * 0.25))
     reader = RclpyReader(
@@ -123,6 +138,7 @@ def worker_main(args=None):
     reader.start()
 
     def stdin_loop():
+        """Read JSON-line RPC requests from stdin and dispatch each in a background thread."""
         try:
             for line in sys.stdin:
                 if stop.is_set():
@@ -206,12 +222,14 @@ def snapshot_main(args=None):
 
 
 def _publish_loop(reader, hub, stop):
+    """Safety heartbeat publishing latest snapshot to `hub` even if no callback fired recently."""
     while not stop.is_set():
         hub.publish(reader.snapshot())
         stop.wait(0.5)
 
 
 def serve_main(args):
+    """Start the HTTP/SSE server, ROS reader/bridge, and open the local web cockpit."""
     host = '127.0.0.1'
     port = _free_port(host, args.port)
     hub = Hub()
@@ -251,6 +269,7 @@ def serve_main(args):
 
 
 def main(argv=None):
+    """Parse CLI arguments and dispatch to `serve`, `snapshot`, `stream`, or `worker`."""
     parser = argparse.ArgumentParser(
         description='Open a live picture of the ROS 2 graph.')
     parser.add_argument(

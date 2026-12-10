@@ -2,11 +2,11 @@
 
 from collections import Counter
 from collections import deque
-import math
 import os
 import threading
 import time
 
+from mmr_ros_graph.interfaces import describe_interface as load_interface_schema
 from mmr_ros_graph.model import Diagnostic
 from mmr_ros_graph.model import Endpoint
 from mmr_ros_graph.model import GraphSnapshot
@@ -18,7 +18,9 @@ from mmr_ros_graph.model import extract_actions
 from mmr_ros_graph.model import is_action_topic
 from mmr_ros_graph.model import is_user_node
 from mmr_ros_graph.model import join_node_name
+from mmr_ros_graph.model import json_safe
 from mmr_ros_graph.params import AsyncServiceRunner
+from mmr_ros_graph.params import start_call_service
 from mmr_ros_graph.params import start_get_parameters
 from mmr_ros_graph.params import start_set_parameter
 
@@ -33,6 +35,7 @@ LOG_LEVEL_NAMES = {
 
 
 def rclpy_available():
+    """Return True when `rclpy` can be imported in the current Python environment."""
     try:
         import rclpy  # noqa: F401
     except ImportError:
@@ -41,10 +44,12 @@ def rclpy_available():
 
 
 def _qos_name(value):
+    """Extract the uppercase ROS 2 QoS enum name from a policy object."""
     return getattr(value, 'name', str(value))
 
 
 def _duration_ns(duration):
+    """Convert ROS Duration nanoseconds, mapping DDS infinite/unset sentinels to 0."""
     ns = int(getattr(duration, 'nanoseconds', 0) or 0)
     if ns <= 0 or ns >= 9_223_372_036_000_000_000:
         return 0
@@ -69,6 +74,7 @@ def _compatibility(publisher_qos, subscription_qos):
 
 
 def _endpoint(item):
+    """Convert an rclpy `TopicEndpointInfo` entry into an immutable `Endpoint` record."""
     profile = item.qos_profile
     return Endpoint(
         join_node_name(item.node_namespace, item.node_name),
@@ -83,6 +89,7 @@ def _endpoint(item):
 
 
 def _deduped(items):
+    """Deduplicate DDS endpoint records per node + QoS profile while hiding non-user nodes."""
     seen = set()
     chosen = []
     for item in items:
@@ -96,31 +103,6 @@ def _deduped(items):
         chosen.append((endpoint, item.qos_profile))
     chosen.sort(key=lambda pair: pair[0].qos_key())
     return chosen
-
-
-def json_safe(value, depth=0, max_seq=64):
-    """Convert ROS message values (ordered dicts, arrays, NaN/Inf, bytes) to JSON-safe types."""
-    if depth > 6:
-        return '<max depth>'
-    if value is None or isinstance(value, (bool, int, str)):
-        return value
-    if isinstance(value, float):
-        return value if math.isfinite(value) else None
-    if isinstance(value, (bytes, bytearray)):
-        if len(value) > max_seq:
-            return f'<{len(value)} bytes>'
-        return list(value)
-    if hasattr(value, 'items'):
-        return {str(k): json_safe(v, depth + 1, max_seq) for k, v in value.items()}
-    if hasattr(value, 'tolist'):
-        value = value.tolist()
-    if isinstance(value, (list, tuple)):
-        total = len(value)
-        clipped = [json_safe(item, depth + 1, max_seq) for item in value[:max_seq]]
-        if total > max_seq:
-            clipped.append(f'... (+{total - max_seq} more)')
-        return clipped
-    return str(value)
 
 
 def build_snapshot_from_raw(
@@ -275,6 +257,7 @@ class RclpyReader:
     """Thread-safe background rclpy node for graph discovery, params, topic echo, and /rosout."""
 
     def __init__(self, poll_period=0.25, on_graph=None, on_topic=None, on_log=None):
+        """Initialize shared snapshot, RPC queue, log ring buffer, and watch state."""
         self._poll_period = max(0.05, float(poll_period or 0.25))
         self._on_graph = on_graph
         self._on_topic = on_topic
@@ -301,21 +284,25 @@ class RclpyReader:
         self._watch_state = {'topic': '', 'type': '', 'active': False, 'hz': 0.0, 'kbps': 0.0, 'count': 0, 'sample': None, 'error': ''}
 
     def start(self):
+        """Launch the dedicated background rclpy thread and wait up to 8s for initial readiness."""
         self._thread = threading.Thread(
             target=self._run, name='mmr-ros-graph', daemon=True)
         self._thread.start()
         self._ready.wait(timeout=8)
 
     def stop(self):
+        """Signal the executor loop to exit and join the background thread cleanly."""
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=4)
 
     def snapshot(self):
+        """Return the latest thread-safe `GraphSnapshot`."""
         with self._lock:
             return self._snapshot
 
     def get_logs(self, node='', min_level=0):
+        """Return buffered `/rosout` log entries optionally filtered by node name and severity level."""
         with self._lock:
             items = list(self._logs)
         if node:
@@ -326,14 +313,17 @@ class RclpyReader:
         return items
 
     def clear_logs(self):
+        """Clear all buffered `/rosout` entries held in memory."""
         with self._lock:
             self._logs.clear()
 
     def topic_state(self):
+        """Return the latest live Hz, KB/s, and JSON sample payload for the active watched topic."""
         with self._lock:
             return dict(self._watch_state)
 
     def get_parameters(self, node_name, timeout=4.0):
+        """Fetch all parameter names, types, descriptors, and values for `node_name`."""
         return self._enqueue_rpc(
             lambda node, runner, done: start_get_parameters(runner, node_name, done, timeout=timeout),
             timeout=timeout + 1.0,
@@ -341,6 +331,7 @@ class RclpyReader:
         )
 
     def set_parameter(self, node_name, name, value, param_type=None, timeout=4.0):
+        """Set one parameter value on `node_name` through its ROS parameter service."""
         return self._enqueue_rpc(
             lambda node, runner, done: start_set_parameter(
                 runner, node_name, name, value, done, param_type=param_type, timeout=timeout),
@@ -349,13 +340,38 @@ class RclpyReader:
         )
 
     def watch_topic(self, topic_name, msg_type='', timeout=3.0):
+        """Start or stop live message monitoring for `topic_name` (`''` disables monitoring)."""
         return self._enqueue_rpc(
             lambda node, _runner, done: done(self._configure_watch(node, topic_name, msg_type)),
             timeout=timeout,
             fallback={'topic': topic_name or '', 'active': False, 'error': 'Timed out configuring topic watch'},
         )
 
+    def describe_interface(self, interface_type):
+        """Return field schema and `.msg/.srv/.action` definition text for a ROS 2 interface."""
+        return load_interface_schema(interface_type)
+
+    def call_service(self, service_name, service_type='', request=None, timeout=4.0):
+        """Invoke a ROS 2 service (`service_name`) asynchronously and return its JSON response."""
+        resolved_type = (service_type or '').strip()
+        if not resolved_type or resolved_type == 'unknown':
+            norm_srv = '/' + (service_name or '').strip().lstrip('/')
+            for node_info in self.snapshot().nodes:
+                for srv in node_info.services:
+                    if srv.name == norm_srv:
+                        resolved_type = srv.msg_type
+                        break
+                if resolved_type:
+                    break
+        return self._enqueue_rpc(
+            lambda _node, runner, done: start_call_service(
+                runner, service_name, resolved_type, request, done, timeout=timeout),
+            timeout=timeout + 1.0,
+            fallback={'ok': False, 'service': service_name, 'type': resolved_type, 'response': None, 'error': 'Timed out waiting for service'},
+        )
+
     def _enqueue_rpc(self, fn, timeout, fallback):
+        """Schedule a ROS operation onto the executor thread so all rclpy calls stay single-threaded."""
         if self._stop.is_set() or self._thread is None or not self._thread.is_alive():
             return fallback
         event = threading.Event()
@@ -372,6 +388,7 @@ class RclpyReader:
         return box.get('result', fallback)
 
     def _store(self, snapshot):
+        """Publish an updated `GraphSnapshot` locally and notify the optional `on_graph` listener."""
         with self._lock:
             self._snapshot = snapshot
         self._ready.set()
@@ -379,6 +396,7 @@ class RclpyReader:
             self._on_graph(snapshot)
 
     def _run(self):
+        """Background thread owning the isolated `rclpy.Context`, hidden node, executor, and timers."""
         import rclpy
         from rclpy.executors import SingleThreadedExecutor
 
@@ -426,6 +444,7 @@ class RclpyReader:
                 rclpy.shutdown(context=ctx)
 
     def _drain_tasks(self, node, runner):
+        """Execute all queued RPC tasks on the executor thread."""
         while True:
             with self._task_lock:
                 if not self._tasks:
@@ -437,6 +456,7 @@ class RclpyReader:
                 done({'error': str(exc)})
 
     def _create_rosout_sub(self, node):
+        """Subscribe to `/rosout` with `TRANSIENT_LOCAL` QoS so recent startup logs are also captured."""
         try:
             from rcl_interfaces.msg import Log
             from rclpy.qos import DurabilityPolicy
@@ -455,6 +475,7 @@ class RclpyReader:
             return None
 
     def _on_rosout_msg(self, msg):
+        """Buffer incoming `/rosout` log entries from user nodes and emit to listeners."""
         raw_name = str(getattr(msg, 'name', '') or '')
         norm_name = '/' + raw_name.lstrip('/') if raw_name else ''
         if not is_user_node(norm_name):
@@ -481,6 +502,7 @@ class RclpyReader:
             self._on_log(entry)
 
     def _destroy_watch(self, node):
+        """Tear down any active topic-echo subscription before reconfiguring or stopping."""
         if self._watch_sub is not None:
             try:
                 node.destroy_subscription(self._watch_sub)
@@ -489,6 +511,7 @@ class RclpyReader:
             self._watch_sub = None
 
     def _configure_watch(self, node, topic_name, msg_type):
+        """Dynamically import `msg_type`, pick compatible QoS, and subscribe to `topic_name`."""
         self._destroy_watch(node)
         self._watch_samples.clear()
         self._watch_count = 0
@@ -546,6 +569,7 @@ class RclpyReader:
         return state
 
     def _on_watch_msg(self, topic_name, msg_type, msg):
+        """Compute rolling 2-second Hz & KB/s rates and emit throttled JSON message samples."""
         if topic_name != self._watch_topic:
             return
         now = time.monotonic()
@@ -562,6 +586,7 @@ class RclpyReader:
         while self._watch_samples and self._watch_samples[0][0] < cutoff:
             self._watch_samples.popleft()
 
+        # Cap UI message pushes at ~5 Hz so high-rate sensor topics cannot saturate SSE/browser.
         if now - self._watch_last_emit < 0.2 and self._watch_count > 1:
             return
         self._watch_last_emit = now
@@ -598,6 +623,7 @@ class RclpyReader:
             self._on_topic(state)
 
     def _read(self, node):
+        """Poll ROS 2 DDS discovery APIs and construct an immutable `GraphSnapshot`."""
         try:
             discovered = node.get_node_names_and_namespaces()
             topic_entries = []

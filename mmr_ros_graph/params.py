@@ -60,6 +60,7 @@ def decode_parameter_value(param_value):
 
 
 def _coerce_bool(value):
+    """Parse boolean strings (`true/false`, `1/0`, `yes/no`, `on/off`) or numbers into `bool`."""
     if isinstance(value, bool):
         return value
     if isinstance(value, (int, float)):
@@ -74,6 +75,7 @@ def _coerce_bool(value):
 
 
 def _coerce_array(value, item_fn):
+    """Parse JSON array syntax or comma-separated strings and coerce each element via `item_fn`."""
     if isinstance(value, str):
         stripped = value.strip()
         if not stripped:
@@ -241,10 +243,12 @@ class AsyncServiceRunner:
     """Non-blocking helper to run rclpy service calls on an existing executor loop."""
 
     def __init__(self, node):
+        """Attach runner to an existing spinning `rclpy.node.Node`."""
         self._node = node
         self._pending = []
 
     def call(self, srv_type, srv_name, request, on_done, timeout=3.0):
+        """Enqueue a non-blocking ROS 2 service request that invokes `on_done(result, error)`."""
         client = self._node.create_client(srv_type, srv_name)
         deadline = time.monotonic() + timeout
         self._pending.append({
@@ -259,6 +263,7 @@ class AsyncServiceRunner:
         self.tick()
 
     def tick(self):
+        """Advance pending calls: send ready requests, check futures, and expire timeouts."""
         now = time.monotonic()
         still_pending = []
         for entry in self._pending:
@@ -287,12 +292,14 @@ class AsyncServiceRunner:
         self._pending = still_pending
 
     def cancel_all(self):
+        """Cancel and clean up all in-flight service requests during shutdown."""
         for entry in self._pending:
             if not entry['finished']:
                 self._finish(entry, None, RuntimeError('Cancelled'))
         self._pending = []
 
     def _on_future(self, entry, future):
+        """Extract service response or exception once the ROS future resolves."""
         if entry['finished']:
             return
         try:
@@ -303,6 +310,7 @@ class AsyncServiceRunner:
         self._finish(entry, result, None)
 
     def _finish(self, entry, result, error):
+        """Destroy the temporary ROS service client and invoke the caller completion callback."""
         entry['finished'] = True
         try:
             self._node.destroy_client(entry['client'])
@@ -460,7 +468,68 @@ def start_set_parameter(runner, node_name, name, value, on_done, param_type=None
     )
 
 
+def start_call_service(runner, service_name, service_type, request_data, on_done, timeout=4.0):
+    """Invoke an arbitrary ROS 2 service (`srv_type`) with a JSON request dict and return JSON response."""
+    from mmr_ros_graph.model import json_safe
+
+    try:
+        target = normalize_node_name(service_name)
+    except ValueError as exc:
+        on_done({'ok': False, 'service': service_name, 'type': service_type or '', 'response': None, 'error': str(exc)})
+        return
+
+    if not service_type or service_type == 'unknown':
+        on_done({'ok': False, 'service': target, 'type': service_type or 'unknown', 'response': None, 'error': 'Unknown service type'})
+        return
+
+    try:
+        from rosidl_runtime_py.convert import message_to_ordereddict
+        from rosidl_runtime_py.set_message import set_message_fields
+        from rosidl_runtime_py.utilities import get_service
+
+        srv_cls = get_service(service_type)
+        req = srv_cls.Request()
+        if request_data is not None:
+            if not isinstance(request_data, dict):
+                raise ValueError('Service request must be a JSON object')
+            set_message_fields(req, request_data)
+    except Exception as exc:  # noqa: BLE001
+        on_done({'ok': False, 'service': target, 'type': service_type, 'response': None, 'error': str(exc)})
+        return
+
+    started = time.monotonic()
+
+    def on_call(resp, err):
+        """Serialize ROS service response or report call failure."""
+        elapsed_ms = round((time.monotonic() - started) * 1000.0, 1)
+        if err is not None or resp is None:
+            on_done({
+                'ok': False,
+                'service': target,
+                'type': service_type,
+                'response': None,
+                'duration_ms': elapsed_ms,
+                'error': str(err or 'Service call failed'),
+            })
+            return
+        try:
+            body = json_safe(message_to_ordereddict(resp))
+        except Exception:  # noqa: BLE001
+            body = {'_repr': str(resp)}
+        on_done({
+            'ok': True,
+            'service': target,
+            'type': service_type,
+            'response': body,
+            'duration_ms': elapsed_ms,
+            'error': '',
+        })
+
+    runner.call(srv_cls, target, req, on_call, timeout=timeout)
+
+
 def _run_oneshot(callback_starter, timeout=4.0):
+    """Spin a temporary isolated node to run one synchronous parameter RPC call cleanly."""
     import threading
     import rclpy
     from rclpy.executors import SingleThreadedExecutor

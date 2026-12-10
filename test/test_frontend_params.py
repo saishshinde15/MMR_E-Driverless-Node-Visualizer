@@ -215,6 +215,24 @@ const mockParams = [
     integer_range: null,
     floating_point_range: null,
   },
+  {
+    name: 'pid.kp',
+    type: 'double',
+    value: 2,
+    read_only: false,
+    description: 'Nested proportional gain',
+    integer_range: null,
+    floating_point_range: null,
+  },
+  {
+    name: 'weights',
+    type: 'double_array',
+    value: [1, 2.5],
+    read_only: false,
+    description: 'Weights array',
+    integer_range: null,
+    floating_point_range: null,
+  },
 ];
 
 function mockFetch(url, options) {
@@ -250,12 +268,28 @@ class FakeEventSource {
   addEventListener() {}
 }
 
+const downloads = [];
+class FakeBlob {
+  constructor(parts, opts) {
+    this.text = (parts || []).join('');
+    this.type = (opts && opts.type) || '';
+  }
+}
+
 const ctx = {
   console,
   document: documentObj,
   window: { addEventListener: () => {} },
   localStorage: { getItem: () => null, setItem: () => {} },
   EventSource: FakeEventSource,
+  Blob: FakeBlob,
+  URL: {
+    createObjectURL: (blob) => {
+      downloads.push({ content: blob.text, type: blob.type });
+      return 'blob://mock';
+    },
+    revokeObjectURL: () => {},
+  },
   fetch: mockFetch,
   Map,
   Set,
@@ -295,7 +329,7 @@ function findAll(root, pred) {
   const findBatchBar = () => findAll(detail, (n) => n.classList.contains('param-batch-bar'))[0];
 
   assert.strictEqual(paramPosts.length, 0, 'Selecting node should not POST params');
-  assert.strictEqual(findCards().length, 3);
+  assert.strictEqual(findCards().length, 5);
 
   // 1) Toggling bool checkbox must NOT auto-update ROS node
   const boolCard = findCards()[0];
@@ -381,6 +415,20 @@ function findAll(root, pred) {
   rateSetBtn3.click();
   await new Promise((r) => setTimeout(r, 20));
   assert.strictEqual(paramPosts.length, beforeCount, 'Empty numeric input must never POST 0');
+
+  // 8) Export YAML produces valid ROS 2 YAML using live values (excluding unapplied drafts)
+  const exportBtn = findAll(detail, (n) => n.tagName === 'BUTTON' && n.textContent === 'Export YAML')[0];
+  assert.ok(exportBtn, 'Export YAML button must render in Parameters header');
+  exportBtn.click();
+  assert.strictEqual(downloads.length, 1);
+  const yaml = downloads[0].content;
+  assert.ok(yaml.includes('/control/mpc_controller:\n  ros__parameters:\n'), 'YAML root uses node ID + ros__parameters');
+  assert.ok(yaml.includes("    hw_rev: 'v1'\n"), 'Read-only string param is quoted cleanly');
+  assert.ok(yaml.includes('    publish_rate_hz: 5.0\n'), 'Export YAML uses live value (5.0), not unapplied draft');
+  assert.ok(yaml.includes('    pid:\n      kp: 2.0\n'), 'Dotted parameter nests and integer-valued double includes .0');
+  assert.ok(yaml.includes('    weights: [1.0, 2.5]\n'), 'Double array preserves .0 on integer elements');
+  const exportStatus = findAll(detail, (n) => n.classList.contains('param-export-status'))[0];
+  assert.ok(exportStatus.textContent.includes('unapplied draft excluded'), 'Export status warns when drafts are excluded');
 
   console.log('FRONTEND_PARAM_TESTS_OK');
 })();

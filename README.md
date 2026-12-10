@@ -1,8 +1,10 @@
-# MMR E-Driverless Node Visualizer (`mmr_ros_graph`) — `dev` Branch
+# `feature/export-params-yaml` — MMR E-Driverless Node Visualizer (`mmr_ros_graph`)
 
-> **Development & Integration Branch (`dev`):** Active staging branch for **More Modena Racing (MMR)** E-Driverless where verified `feature/*` branches are integrated before release to `main`.
+> **Feature Branch:** `feature/export-params-yaml` (targets `dev`)
 >
-> **Current Integration Target:** Next release after `v1.1` (`1.1.0`) · **Upstream:** `main`
+> **Prepared by:** Saish Shinde (`saishshinde15`, `392180@studenti.unimore.it`)
+>
+> **Summary:** In-browser **Export YAML** button downloading live node parameters in standard ROS 2 `ros__parameters` YAML format.
 
 [🇬🇧 English](#-english-documentation) | [🇮🇹 Italiano](#-documentazione-in-italiano)
 
@@ -70,22 +72,11 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
 
 ### Features & Controls
 
-#### Contributing on `dev` (Development Workflow)
-1. Branch off the latest `dev` using a descriptive feature name:
-   ```bash
-   git checkout dev && git pull origin dev
-   git checkout -b feature/<feature-name>
-   ```
-2. Document your feature and who prepared it in that **feature branch's** `README.md`.
-3. Run tests (`python3 -m unittest -v` and `colcon test --packages-select mmr_ros_graph`) before opening a Pull Request into `dev`.
-4. Once integrated changes on `dev` are verified together, merge `dev` → `main` via Pull Request and tag the release.
-
-#### Integrated Changes on `dev`
-- **Manual Parameter Apply & Draft Preservation**: Parameter edits (including boolean checkboxes, sliders, and numeric/text inputs) stay local/pending until **`Set`** or **`Apply All (N)`** is clicked, with **`Discard`** support and draft preservation across live SSE refreshes.
-- **Visual Theme & Color Coding**: Uniform deep-slate node cards (`#1e293b`), soft-violet `/topic` pills, deterministic 6-color palette for healthy topic wires (one distinct hue per topic), textured publisher (`Out`) / subscriber (`In`) port pins, and hollow arrowheads for unconnected leaf stubs.
-- **Collapsible Legend (`L`)**: Bottom-left **Legend** card summarizing graph elements, directional pins, active wire hues, QoS warnings/mismatches, selected links, and leaf stubs.
-- **In-Browser Interface Schema Inspector (`/api/interface`)**: Inspect message, service, and action fields (`ros2 interface show` equivalent) plus expandable raw `.msg` / `.srv` / `.action` definitions directly in the **Selection** sidebar.
-- **Interactive Service Caller (`/api/service/call`)**: Expand any node service to inspect its request/response schema and invoke it live (quick `Send true`/`Send false` buttons for `SetBool`, one-click call for empty `Trigger` services, or JSON request editor).
+#### Feature Scope (`feature/export-params-yaml` — Prepared by Saish Shinde)
+- **Browser `Export YAML` Button (`static/app.js`, `static/style.css`)**: Added an **Export YAML** action in the node **Parameters** header to download current live node values (`<ns>_<node>_params.yaml`) in standard ROS 2 `<node_id>: { ros__parameters: ... }` YAML format.
+- **Type-Safe ROS 2 YAML Formatting**: Formats `double` and `double_array` values with explicit decimal points (`.0`) so `rcl_yaml_param_parser` never misreads them as integers, quotes strings safely, and nests dotted parameter names (`pid.kp`, `qos_overrides.*`).
+- **Live-RAM Safety**: Exports applied live values from `paramCache` and warns when unapplied drafts exist in `paramDrafts` so unconfirmed edits are never written out accidentally.
+- **Tests & Docs**: Extended [test/test_frontend_params.py](test/test_frontend_params.py) with YAML download assertions and updated [docs/cases.md](docs/cases.md) and [docs/future.md](docs/future.md).
 
 #### Graph View Modes & Filters (`rqt_graph` parity)
 - **View Mode selector**:
@@ -199,22 +190,11 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
 
 ### Funzionalità e Comandi dell'Interfaccia
 
-#### Contributi su `dev` (Flusso di Sviluppo)
-1. Crea un branch partendo da `dev` aggiornato usando il nome della feature:
-   ```bash
-   git checkout dev && git pull origin dev
-   git checkout -b feature/<nome-feature>
-   ```
-2. Documenta la feature e chi l'ha preparata nel `README.md` di quel **feature branch**.
-3. Esegui i test (`python3 -m unittest -v` e `colcon test --packages-select mmr_ros_graph`) prima di aprire una Pull Request verso `dev`.
-4. Quando le modifiche integrate su `dev` sono state verificate insieme, apri una Pull Request da `dev` verso `main` e pubblica il tag di release.
-
-#### Modifiche Integrate su `dev`
-- **Applicazione Manuale Parametri & Bozze Persistenti**: Le modifiche ai parametri (incluse checkbox booleane, slider e input numerici/testuali) restano in locale fino al clic su **`Set`** o **`Apply All (N)`**, con pulsante **`Discard`** e conservazione delle bozze durante gli aggiornamenti SSE.
-- **Tema Visivo & Codifica Colori**: Nodi uniformi color ardesia scuro (`#1e293b`), badge `/topic` viola tenue, palette deterministica a 6 colori per i collegamenti attivi (un colore distinto per topic), porte di ingresso (`In`) e uscita (`Out`) con icone dedicate e frecce vuote per i *leaf stub* non collegati.
-- **Legenda Richiudibile (`L`)**: Pannello **Legend** in basso a sinistra con il riepilogo di nodi, topic, porte, colori dei collegamenti, warning/errori QoS e *leaf stub*.
-- **Ispettore Schemi Interfacce (`/api/interface`)**: Visualizza nel pannello **Selection** i campi di messaggi, servizi e azioni (equivalente a `ros2 interface show`) e la definizione `.msg` / `.srv` / `.action`.
-- **Chiamata Servizi Interattiva (`/api/service/call`)**: Espandi qualsiasi servizio di un nodo per ispezionarne lo schema ed eseguirlo in tempo reale (`Send true`/`Send false` per `SetBool`, chiamata rapida per `Trigger` o editor JSON).
+#### Dettaglio Feature (`feature/export-params-yaml` — Preparato da Saish Shinde)
+- **Pulsante Browser `Export YAML` (`static/app.js`, `static/style.css`)**: Aggiunta l'azione **Export YAML** nell'intestazione **Parameters** del nodo per scaricare i parametri attivi in RAM (`<ns>_<node>_params.yaml`) nel formato YAML standard ROS 2 `<node_id>: { ros__parameters: ... }`.
+- **Formattazione YAML Sicura per ROS 2**: Mantiene il punto decimale (`.0`) su `double` e `double_array`, quota le stringhe in modo sicuro e annida i parametri con punti (`pid.kp`, `qos_overrides.*`).
+- **Sicurezza RAM-Only**: Esporta solo i valori effettivamente applicati in RAM (`paramCache`) e avvisa se ci sono bozze non applicate in `paramDrafts`.
+- **Test & Documentazione**: Aggiunti test YAML in [test/test_frontend_params.py](test/test_frontend_params.py) e aggiornati [docs/cases.md](docs/cases.md) e [docs/future.md](docs/future.md).
 
 #### Modalità di Visualizzazione e Filtri (equivalenti a `rqt_graph`)
 - **Selettore `View`**:

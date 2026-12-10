@@ -20,7 +20,7 @@ When you edit a parameter in the **Selection** sidebar (checkbox, slider, or tex
 - Parameters declared with `read_only=True` stay locked in the UI; invalid values rejected by a node callback show the node's `reason` string.
 
 ### How to Persist Tuned Values When You Want to Keep Them
-Dump the node's live parameters to a standard ROS 2 YAML file once tuning is finished:
+Click **Export YAML** in the node's **Parameters** header to download `<node>_params.yaml` directly from the browser (containing the live applied values in RAM; unapplied drafts are excluded until you click **Set** / **Apply All**), or dump from the terminal:
 
 ```bash
 ros2 param dump /control/mpc_controller > mpc_params.yaml

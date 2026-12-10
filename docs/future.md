@@ -8,7 +8,7 @@ Backlog of remaining verification tasks, feature additions, and polish items ide
 
 | Priority | Item | Area |
 | --- | --- | --- |
-| **P0** | UI **Export YAML** button (`ros__parameters` dump from browser) | Parameters / Config |
+| **Done** | UI **Export YAML** button (`ros__parameters` dump from browser) | Parameters / Config |
 | **P0** | Automated browser UI tests (Playwright / headless DOM gestures) | Verification |
 | **P0** | Real Windows 10/11 & multi-host DDS (`ROS_LOCALHOST_ONLY=0`) verification | Verification |
 | **P1** | Collapsible namespace groups & SVG export of group boxes + node badges | Canvas / UX |
@@ -35,8 +35,8 @@ Backlog of remaining verification tasks, feature additions, and polish items ide
 
 ## 2. Feature Roadmap (Built-in ROS 2 & Node-RED Parity)
 
-- **Browser YAML Parameter Export**:
-  - Add an **Export YAML** button in the node **Parameters** section to download current live node values in standard ROS 2 `node_name: { ros__parameters: ... }` YAML format (eliminating manual `ros2 param dump` steps after tuning).
+- **Browser YAML Parameter Export** *(Implemented in `feature/export-params-yaml`)*:
+  - **Export YAML** button in the node **Parameters** header downloads current live node values in standard ROS 2 `node_id: { ros__parameters: ... }` YAML format (eliminating manual `ros2 param dump` steps after tuning).
 - **TF Transform Tree (`/tf` & `/tf_static`)**:
   - Add a dedicated **TF** tab or overlay visualizing parent→child coordinate frame trees, publish rates, and stale transforms (`tf2_tools view_frames` parity).
 - **Service Caller, Action Goal Sender, & Test Publisher**:

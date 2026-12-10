@@ -17,6 +17,7 @@ class Hub:
     """Latest snapshot + ordered SSE event ring buffer for connected pages."""
 
     def __init__(self, max_events=400):
+        """Create thread-safe event hub retaining up to `max_events` recent SSE messages."""
         self._condition = threading.Condition()
         self._version = 0
         self._payload = '{}'
@@ -25,6 +26,7 @@ class Hub:
         self._closed = False
 
     def publish(self, snapshot):
+        """Publish a new `GraphSnapshot` only if its canonical JSON differs from the latest state."""
         text = json.dumps(snapshot.to_dict(), sort_keys=True)
         with self._condition:
             if text == self._payload:
@@ -36,6 +38,7 @@ class Hub:
             self._condition.notify_all()
 
     def publish_topic(self, state):
+        """Enqueue a live topic monitor sample event for SSE subscribers."""
         text = json.dumps(state, sort_keys=True)
         with self._condition:
             self._seq += 1
@@ -43,6 +46,7 @@ class Hub:
             self._condition.notify_all()
 
     def publish_log(self, entry):
+        """Enqueue a filtered `/rosout` log entry for SSE subscribers."""
         text = json.dumps(entry, sort_keys=True)
         with self._condition:
             self._seq += 1
@@ -50,25 +54,30 @@ class Hub:
             self._condition.notify_all()
 
     def close(self):
+        """Mark the hub closed and wake all blocking SSE clients immediately for clean shutdown."""
         with self._condition:
             self._closed = True
             self._condition.notify_all()
 
     def current(self):
+        """Return `(version, payload_json)` for the latest graph snapshot."""
         with self._condition:
             return self._version, self._payload
 
     def snapshot_and_seq(self):
+        """Atomically return `(seq, latest_graph_json, is_closed)` for initializing an SSE client."""
         with self._condition:
             return self._seq, self._payload, self._closed
 
     def wait_after(self, version, timeout):
+        """Block up to `timeout` seconds until graph `version` advances or the hub closes."""
         with self._condition:
             if self._version == version and not self._closed:
                 self._condition.wait(timeout=timeout)
             return self._version, self._payload
 
     def wait_events(self, last_seq, timeout):
+        """Return `(new_events, latest_seq, is_closed)` waiting up to `timeout` if already caught up."""
         with self._condition:
             if self._seq == last_seq and not self._closed:
                 self._condition.wait(timeout=timeout)
@@ -79,6 +88,7 @@ class Hub:
 
 
 def _read_json_body(handler):
+    """Read and validate a bounded (<= 1 MiB) JSON object from an HTTP POST body."""
     length = int(handler.headers.get('Content-Length') or 0)
     if length <= 0 or length > 1_048_576:
         raise ValueError('Invalid or missing request body')
@@ -90,11 +100,14 @@ def _read_json_body(handler):
 
 
 def make_handler(hub, reader=None):
+    """Build an HTTP/SSE request handler bound to `hub` and optional interactive `reader`."""
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
+            """Silence default BaseHTTPRequestHandler stderr request logging."""
             return
 
         def do_GET(self):
+            """Serve static web assets, graph snapshots, SSE live stream, params, topic state, and logs."""
             parsed = urlparse(self.path)
             path = parsed.path
             query = parse_qs(parsed.query)
@@ -127,6 +140,15 @@ def make_handler(hub, reader=None):
                     self._json({'node': node, 'parameters': [], 'error': 'Reader unavailable'}, status=503)
                     return
                 self._json(reader.get_parameters(node))
+            elif path == '/api/interface':
+                iface_type = (query.get('type') or [''])[0].strip()
+                if not iface_type:
+                    self._json({'type': '', 'sections': [], 'error': 'Query parameter "type" is required'}, status=400)
+                    return
+                if reader is None:
+                    self._json({'type': iface_type, 'sections': [], 'error': 'Reader unavailable'}, status=503)
+                    return
+                self._json(reader.describe_interface(iface_type))
             elif path == '/api/topic/state':
                 if reader is None:
                     self._json({'topic': '', 'active': False, 'error': 'Reader unavailable'}, status=503)
@@ -147,6 +169,7 @@ def make_handler(hub, reader=None):
                 self.send_error(404)
 
         def do_POST(self):
+            """Handle parameter edits, topic watch activation, and log buffer clearing."""
             parsed = urlparse(self.path)
             path = parsed.path
 
@@ -178,6 +201,22 @@ def make_handler(hub, reader=None):
                 topic = (body.get('topic') or '').strip()
                 msg_type = (body.get('type') or '').strip()
                 self._json(reader.watch_topic(topic, msg_type=msg_type))
+            elif path == '/api/service/call':
+                if reader is None:
+                    self._json({'ok': False, 'error': 'Reader unavailable'}, status=503)
+                    return
+                try:
+                    body = _read_json_body(self)
+                except (ValueError, json.JSONDecodeError) as exc:
+                    self._json({'ok': False, 'error': str(exc)}, status=400)
+                    return
+                service = (body.get('service') or '').strip()
+                if not service:
+                    self._json({'ok': False, 'error': 'Field "service" is required'}, status=400)
+                    return
+                srv_type = (body.get('type') or '').strip()
+                req_data = body.get('request') if 'request' in body else {}
+                self._json(reader.call_service(service, service_type=srv_type, request=req_data))
             elif path == '/api/logs/clear':
                 if reader is not None:
                     reader.clear_logs()
@@ -186,16 +225,19 @@ def make_handler(hub, reader=None):
                 self.send_error(404)
 
         def _file(self, path, content_type):
+            """Serve a static asset file from `static/` with `no-store` headers."""
             if not path.is_file():
                 self.send_error(404)
                 return
             self._bytes(path.read_bytes(), content_type)
 
         def _json(self, obj, status=200):
+            """Encode `obj` as UTF-8 JSON and send with the given HTTP status."""
             data = json.dumps(obj).encode('utf-8')
             self._bytes(data, 'application/json', status=status)
 
         def _bytes(self, data, content_type, status=200, extra_headers=None):
+            """Write raw HTTP response headers and payload bytes."""
             self.send_response(status)
             self.send_header('Content-Type', content_type)
             self.send_header('Content-Length', str(len(data)))
@@ -207,6 +249,7 @@ def make_handler(hub, reader=None):
             self.wfile.write(data)
 
         def _stream(self):
+            """Stream Server-Sent Events (initial graph, live updates, topic samples, logs, and 15s keepalives)."""
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
             self.send_header('Cache-Control', 'no-cache')
@@ -240,6 +283,8 @@ def make_handler(hub, reader=None):
 
 
 class ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    """Multi-threaded HTTP server allowing quick port rebinding across restarts."""
+
     allow_reuse_address = True
     daemon_threads = True
 

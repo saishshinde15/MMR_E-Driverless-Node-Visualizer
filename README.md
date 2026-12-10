@@ -1,6 +1,8 @@
-# MMR E-Driverless Node Visualizer (`mmr_ros_graph`)
+# MMR E-Driverless Node Visualizer (`mmr_ros_graph`) — v1.1
 
 > Live browser cockpit for **ROS 2 Humble** computation graphs — built for **More Modena Racing (MMR)** E-Driverless.
+>
+> **Version:** `V1.1` (`1.1.0`) · **Prepared by:** Saish Shinde (`saishshinde15`, `392180@studenti.unimore.it`) · **Feature Branch:** `feature/ui-colors-and-inspector` → `dev` → `main`
 
 [🇬🇧 English](#-english-documentation) | [🇮🇹 Italiano](#-documentazione-in-italiano)
 
@@ -68,6 +70,12 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
 
 ### Features & Controls
 
+#### What's New in V1.1 (`feature/ui-colors-and-inspector` — Saish Shinde)
+- **Visual Theme & Color Coding**: Uniform deep-slate node cards (`#1e293b`), soft-violet `/topic` pills, deterministic 6-color palette for healthy topic wires (one distinct hue per topic), textured publisher (`Out`) / subscriber (`In`) port pins, and hollow arrowheads for unconnected leaf stubs.
+- **Collapsible Legend (`L`)**: Bottom-left **Legend** card summarizing graph elements, directional pins, active wire hues, QoS warnings/mismatches, selected links, and leaf stubs.
+- **In-Browser Interface Schema Inspector (`/api/interface`)**: Inspect message, service, and action fields (`ros2 interface show` equivalent) plus expandable raw `.msg` / `.srv` / `.action` definitions directly in the **Selection** sidebar.
+- **Interactive Service Caller (`/api/service/call`)**: Expand any node service to inspect its request/response schema and invoke it live (quick `Send true`/`Send false` buttons for `SetBool`, one-click call for empty `Trigger` services, or JSON request editor).
+
 #### Graph View Modes & Filters (`rqt_graph` parity)
 - **View Mode selector**:
   - `Nodes & Topics (all)`: All nodes and topics, including clickable dashed stub wires for leaf topics (topics missing a publisher or subscriber).
@@ -84,18 +92,24 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
   - `Ctrl+Space`: Toggle inspector sidebar
   - `F`: Fit graph to viewport
   - `M`: Toggle minimap
+  - `L`: Toggle visual legend
   - `+` / `-` / `0`: Zoom in / out / reset 100%
 - **Hover Lineage & Export**: Hover over any node or wire to highlight connected paths; export the current graph via **JSON** or **SVG** in the header.
 
 #### Inspector Tabs
 1. **Selection**:
-   - **Node view**: Publishes/subscribes with QoS badges (`reliability`, `durability`, `liveliness`, `deadline`), services/clients, reconstructed actions, duplicate-node warnings, and a live **Parameters** editor (`rcl_interfaces/srv/*`).
-   - **Wire / Topic view**: Publisher vs. subscriber QoS comparison table, `ok` / `warning` / `error` status, and **Monitor Live (Hz / Echo)** for real-time frequency, `KB/s`, and JSON message previews.
+   - **Node view**: Plain-English description card, publishes/subscribes with QoS badges (`reliability`, `durability`, `liveliness`, `deadline`), interactive services (**Inspect / Call**) and clients, reconstructed actions, duplicate-node warnings, and a live **Parameters** editor (`rcl_interfaces/srv/*`).
+   - **Wire / Topic view**: Plain-English message/QoS explanation card, Publisher vs. subscriber QoS comparison table, `ok` / `warning` / `error` status, **Interface Schema** viewer, and **Monitor Live (Hz / Echo)** for real-time frequency, `KB/s`, and JSON message previews.
 2. **Console**: Live `/rosout` log stream with severity filter (`ALL`, `INFO+`, `WARN+`, `ERROR+`), selected-node filter, pause, and clear.
 3. **Health**: Actionable list of QoS mismatches, QoS warnings, and duplicate node name conflicts.
 
+### Git Branching Workflow (Team Convention)
+- `main`: Production / car-ready code (`v1.1` tagged releases).
+- `dev`: Integration branch where verified features are merged via Pull Requests.
+- `feature/<feature-name>`: Branched off `dev` for each feature, documented in `README.md` with who prepared it, and merged back into `dev`.
+
 ### Important Operational Notes
-See [docs/cases.md](docs/cases.md) for detailed explanations of common ROS 2 behaviors:
+See [docs/cases.md](docs/cases.md) for detailed explanations of common ROS 2 behaviors and [docs/future.md](docs/future.md) for the remaining backlog and future roadmap:
 - **Parameters update RAM, not disk**: Editing parameters in the UI updates the running node immediately in memory via `SetParameters`, not `.yaml` or `.launch.py` files on disk. Use `ros2 param dump <node> > params.yaml` to save tuned values.
 - **QoS `history: UNKNOWN / depth: 0`**: Normal Fast-DDS discovery behavior (DDS propagates `reliability`, `durability`, `liveliness`, `deadline`, and `lifespan`).
 - **Domain & stale CLI cache**: Ensure `ROS_DOMAIN_ID` / `ROS_LOCALHOST_ONLY` match your target robot/sim (`ROS_LOCALHOST_ONLY=1` by default on Mac VM). Run `ros2 daemon stop` if stale closed nodes linger in `ros2 node list`.
@@ -174,6 +188,12 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
 
 ### Funzionalità e Comandi dell'Interfaccia
 
+#### Novità nella Versione V1.1 (`feature/ui-colors-and-inspector` — Saish Shinde)
+- **Tema Visivo & Codifica Colori**: Nodi uniformi color ardesia scuro (`#1e293b`), badge `/topic` viola tenue, palette deterministica a 6 colori per i collegamenti attivi (un colore distinto per topic), porte di ingresso (`In`) e uscita (`Out`) con icone dedicate e frecce vuote per i *leaf stub* non collegati.
+- **Legenda Richiudibile (`L`)**: Pannello **Legend** in basso a sinistra con il riepilogo di nodi, topic, porte, colori dei collegamenti, warning/errori QoS e *leaf stub*.
+- **Ispettore Schemi Interfacce (`/api/interface`)**: Visualizza nel pannello **Selection** i campi di messaggi, servizi e azioni (equivalente a `ros2 interface show`) e la definizione `.msg` / `.srv` / `.action`.
+- **Chiamata Servizi Interattiva (`/api/service/call`)**: Espandi qualsiasi servizio di un nodo per ispezionarne lo schema ed eseguirlo in tempo reale (`Send true`/`Send false` per `SetBool`, chiamata rapida per `Trigger` o editor JSON).
+
 #### Modalità di Visualizzazione e Filtri (equivalenti a `rqt_graph`)
 - **Selettore `View`**:
   - `Nodes & Topics (all)`: Mostra tutti i nodi e tutti i topic, inclusi i *leaf topic* (topic con soli publisher o soli subscriber) mostrati come collegamenti tratteggiati cliccabili.
@@ -190,18 +210,24 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
   - `Ctrl+Spazio`: Apri/chiudi pannello laterale
   - `F`: Adatta il grafo alla finestra (`Fit`)
   - `M`: Mostra/nascondi minimappa
+  - `L`: Mostra/nascondi legenda visiva
   - `+` / `-` / `0`: Zoom avanti / indietro / reset 100%
 - **Evidenziazione & Esportazione**: Passa il mouse sopra un nodo o un collegamento per evidenziare i percorsi collegati; esporta il grafo con **JSON** o **SVG** dalla barra superiore.
 
 #### Schede del Pannello Laterale
 1. **Selection**:
-   - **Dettaglio Nodo**: Topic pubblicati/sottoscritti con badge QoS (`reliability`, `durability`, `liveliness`, `deadline`), servizi, client, azioni ricostruite, avvisi per nodi duplicati ed editor live dei **Parametri** (`rcl_interfaces/srv/*`).
-   - **Dettaglio Wire / Topic**: Tabella comparativa QoS tra publisher e subscriber, stato `ok` / `warning` / `error` e pulsante **Monitor Live (Hz / Echo)** per vedere frequenza in Hz, banda in KB/s e anteprima JSON dei messaggi.
+   - **Dettaglio Nodo**: Scheda descrittiva, topic pubblicati/sottoscritti con badge QoS (`reliability`, `durability`, `liveliness`, `deadline`), servizi interattivi (**Inspect / Call**), client, azioni ricostruite, avvisi per nodi duplicati ed editor live dei **Parametri** (`rcl_interfaces/srv/*`).
+   - **Dettaglio Wire / Topic**: Scheda esplicativa di messaggio e QoS, tabella comparativa QoS tra publisher e subscriber, stato `ok` / `warning` / `error`, schema dell'interfaccia e pulsante **Monitor Live (Hz / Echo)** per frequenza in Hz, banda in KB/s e anteprima JSON.
 2. **Console**: Flusso live di `/rosout` con filtro di gravità (`ALL`, `INFO+`, `WARN+`, `ERROR+`), filtro per nodo selezionato, pausa e pulizia.
 3. **Health**: Riepilogo cliccabile di incompatibilità QoS, warning QoS e nodi con nomi duplicati.
 
+### Flusso Branch GitHub del Team
+- `main`: Codice pronto per la produzione e la vettura (release taggate come `v1.1`).
+- `dev`: Branch di integrazione su cui vengono unite le feature tramite Pull Request.
+- `feature/<nome-feature>`: Creato da `dev` per ogni nuova funzionalità, con documentazione e autore nel `README.md`, poi unito in `dev`.
+
 ### Note Operative Importanti
-Consulta [docs/cases.md](docs/cases.md) per i dettagli sui comportamenti più comuni di ROS 2:
+Consulta [docs/cases.md](docs/cases.md) per i dettagli sui comportamenti più comuni di ROS 2 e [docs/future.md](docs/future.md) per gli sviluppi futuri e gli elementi rimanenti:
 - **I parametri modificati restano in RAM, non su disco**: Le modifiche dalla UI aggiornano subito il nodo in memoria tramite `SetParameters` (non riscrivono file `.yaml` o `.launch.py`). Per salvare i parametri tarati su file:
   ```bash
   ros2 param dump /nome_nodo > params.yaml

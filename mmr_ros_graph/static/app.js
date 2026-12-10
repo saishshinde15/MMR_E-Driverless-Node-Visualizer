@@ -80,6 +80,9 @@ const positions = new Map();
 const nodeCards = new Map();
 const portSignatures = new Map();
 const paramCache = new Map();
+const paramDrafts = new Map();
+const paramStatuses = new Map();
+const paramBatchBusy = new Set();
 const interfaceCache = new Map();
 const expandedItems = new Set();
 const serviceResults = new Map();
@@ -1681,6 +1684,108 @@ function refreshSelectedInspector() {
   }
 }
 
+/** Return the per-node draft value map (`paramName -> rawDraftValue`). */
+function getNodeDrafts(nodeId) {
+  let map = paramDrafts.get(nodeId);
+  if (!map) {
+    map = new Map();
+    paramDrafts.set(nodeId, map);
+  }
+  return map;
+}
+
+/** Return the per-node parameter status map (`paramName -> { kind, text }`). */
+function getNodeParamStatuses(nodeId) {
+  let map = paramStatuses.get(nodeId);
+  if (!map) {
+    map = new Map();
+    paramStatuses.set(nodeId, map);
+  }
+  return map;
+}
+
+/** Format a parameter value for display inside text/number inputs. */
+function formatParamValue(param, value) {
+  if (param.type === 'bool') return Boolean(value);
+  if (Array.isArray(value)) return JSON.stringify(value);
+  return value === null || value === undefined ? '' : String(value);
+}
+
+/** Compare a local draft parameter value against the node's live parameter value. */
+function valuesEqualForParam(param, draftVal, liveVal) {
+  if (param.type === 'bool') return Boolean(draftVal) === Boolean(liveVal);
+  if (param.type === 'int' || param.type === 'double') {
+    if (typeof draftVal === 'string' && draftVal.trim() === '') return false;
+    const a = Number(draftVal);
+    const b = Number(liveVal);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+    if (param.type === 'int') return Number.isInteger(a) && a === b;
+    return Math.abs(a - b) <= 1e-12;
+  }
+  if (param.type && param.type.endsWith('_array')) {
+    const liveNorm = JSON.stringify(Array.isArray(liveVal) ? liveVal : []);
+    if (Array.isArray(draftVal)) return JSON.stringify(draftVal) === liveNorm;
+    if (typeof draftVal === 'string') {
+      try {
+        return JSON.stringify(JSON.parse(draftVal)) === liveNorm;
+      } catch (_err) {
+        return draftVal.trim() === liveNorm;
+      }
+    }
+    return false;
+  }
+  return String(draftVal ?? '') === String(liveVal ?? '');
+}
+
+/** Store or clear a pending parameter draft whenever the user edits a control (without sending to ROS). */
+function setParamDraft(nodeId, param, rawValue) {
+  const drafts = getNodeDrafts(nodeId);
+  getNodeParamStatuses(nodeId).delete(param.name);
+  if (valuesEqualForParam(param, rawValue, param.value)) {
+    drafts.delete(param.name);
+  } else {
+    drafts.set(param.name, rawValue);
+  }
+}
+
+/** List all pending unapplied parameter changes (`{ param, rawValue }`) for `nodeId`. */
+function getPendingParams(nodeId) {
+  const pState = paramCache.get(nodeId);
+  const drafts = paramDrafts.get(nodeId);
+  if (!pState || !drafts || !drafts.size) return [];
+  const pending = [];
+  (pState.parameters || []).forEach((param) => {
+    if (param.read_only || !drafts.has(param.name)) return;
+    const rawValue = drafts.get(param.name);
+    if (!valuesEqualForParam(param, rawValue, param.value)) {
+      pending.push({ param, rawValue });
+    }
+  });
+  return pending;
+}
+
+/** Discard all unapplied parameter drafts and status messages for `nodeId`. */
+function discardNodeParamDrafts(nodeId) {
+  paramDrafts.delete(nodeId);
+  paramStatuses.delete(nodeId);
+}
+
+/** Validate and coerce a parameter value on the client before sending `POST /api/params`. */
+function coerceParamPayload(param, rawValue) {
+  if (param.type === 'bool') return { ok: true, value: Boolean(rawValue) };
+  if (param.type === 'int' || param.type === 'double') {
+    if (typeof rawValue === 'boolean' || String(rawValue ?? '').trim() === '') {
+      return { ok: false, reason: `Enter a valid ${param.type} value` };
+    }
+    const num = Number(rawValue);
+    if (!Number.isFinite(num) || (param.type === 'int' && !Number.isInteger(num))) {
+      return { ok: false, reason: `Invalid ${param.type} value` };
+    }
+    return { ok: true, value: num };
+  }
+  return { ok: true, value: rawValue };
+}
+
 /** Fetch all ROS parameters and descriptors for `nodeId` from `/api/params` (cached unless `force`). */
 function fetchNodeParameters(nodeId, force = false) {
   const existing = paramCache.get(nodeId);
@@ -1698,11 +1803,23 @@ function fetchNodeParameters(nodeId, force = false) {
   fetch(`/api/params?node=${encodeURIComponent(nodeId)}`)
     .then((res) => res.json())
     .then((data) => {
+      if (force) paramStatuses.delete(nodeId);
+      const nextParams = data.parameters || [];
+      const drafts = paramDrafts.get(nodeId);
+      if (drafts) {
+        const byName = new Map(nextParams.map((item) => [item.name, item]));
+        Array.from(drafts.entries()).forEach(([pname, draftVal]) => {
+          const liveParam = byName.get(pname);
+          if (!liveParam || valuesEqualForParam(liveParam, draftVal, liveParam.value)) {
+            drafts.delete(pname);
+          }
+        });
+      }
       paramCache.set(nodeId, {
         loading: false,
         loaded: true,
         error: data.error || '',
-        parameters: data.parameters || [],
+        parameters: nextParams,
         showSystem: state.showSystem,
       });
       if (selected && selected.kind === 'node' && selected.id === nodeId) {
@@ -1723,127 +1840,225 @@ function fetchNodeParameters(nodeId, force = false) {
     });
 }
 
-/** Send a single parameter update (`POST /api/params`) to the target ROS 2 node and show status. */
-function saveParameter(nodeId, param, rawValue, statusNode, applyBtn) {
-  statusNode.className = 'param-status';
-  statusNode.textContent = 'Saving...';
-  if (applyBtn) applyBtn.disabled = true;
-
-  fetch('/api/params', {
+/** Send one `POST /api/params` request and return `{ ok, value, reason }`. */
+function sendParameterUpdate(nodeId, param, rawValue) {
+  const checked = coerceParamPayload(param, rawValue);
+  if (!checked.ok) {
+    return Promise.resolve({ ok: false, reason: checked.reason });
+  }
+  return fetch('/api/params', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       node: nodeId,
       name: param.name,
       type: param.type,
-      value: rawValue,
+      value: checked.value,
     }),
   })
     .then((res) => res.json())
     .then((data) => {
-      if (applyBtn) applyBtn.disabled = false;
       if (data.ok) {
         param.value = data.value;
-        statusNode.className = 'param-status ok';
-        statusNode.textContent = 'Saved';
-      } else {
-        statusNode.className = 'param-status error';
-        statusNode.textContent = data.reason || 'Rejected';
+        getNodeDrafts(nodeId).delete(param.name);
+        getNodeParamStatuses(nodeId).set(param.name, { kind: 'ok', text: 'Saved' });
+        return { ok: true, value: data.value, reason: '' };
       }
+      const reason = data.reason || 'Rejected';
+      getNodeParamStatuses(nodeId).set(param.name, { kind: 'error', text: reason });
+      return { ok: false, reason };
     })
     .catch((err) => {
-      if (applyBtn) applyBtn.disabled = false;
-      statusNode.className = 'param-status error';
-      statusNode.textContent = String(err);
+      const reason = String(err);
+      getNodeParamStatuses(nodeId).set(param.name, { kind: 'error', text: reason });
+      return { ok: false, reason };
     });
 }
 
-/** Render an interactive parameter control row (checkbox, synced range slider + input, or read-only badge). */
-function buildParameterRow(nodeId, param) {
+/** Explicitly send a single parameter update (`POST /api/params`) when a button is pressed. */
+function saveParameter(nodeId, param, rawValue, statusNode, applyBtn, onSettled) {
+  const statuses = getNodeParamStatuses(nodeId);
+  statuses.set(param.name, { kind: 'saving', text: 'Saving...' });
+  statusNode.className = 'param-status';
+  statusNode.textContent = 'Saving...';
+  if (applyBtn) applyBtn.disabled = true;
+
+  return sendParameterUpdate(nodeId, param, rawValue).then((result) => {
+    if (applyBtn) applyBtn.disabled = paramBatchBusy.has(nodeId);
+    if (result.ok) {
+      statusNode.className = 'param-status ok';
+      statusNode.textContent = 'Saved';
+    } else {
+      statuses.set(param.name, { kind: 'error', text: result.reason });
+      statusNode.className = 'param-status error';
+      statusNode.textContent = result.reason;
+    }
+    if (onSettled) onSettled(result);
+    return result;
+  });
+}
+
+/** Apply all pending parameter drafts for `nodeId` sequentially when `Apply All` is clicked. */
+async function applyAllParameters(nodeId) {
+  const pending = getPendingParams(nodeId);
+  if (!pending.length || paramBatchBusy.has(nodeId)) return;
+
+  paramBatchBusy.add(nodeId);
+  const statuses = getNodeParamStatuses(nodeId);
+  pending.forEach(({ param }) => {
+    statuses.set(param.name, { kind: 'saving', text: 'Saving...' });
+  });
+  if (selected && selected.kind === 'node' && selected.id === nodeId) {
+    renderNodeDetail(nodeId);
+  }
+
+  for (const { param, rawValue } of pending) {
+    // Send sequentially so node callbacks apply deterministically and each row keeps its own status.
+    // eslint-disable-next-line no-await-in-loop
+    await sendParameterUpdate(nodeId, param, rawValue);
+  }
+
+  paramBatchBusy.delete(nodeId);
+  if (selected && selected.kind === 'node' && selected.id === nodeId) {
+    renderNodeDetail(nodeId);
+  }
+}
+
+/** Render an interactive parameter card (changes stay local/pending until `Set` or `Apply All` is clicked). */
+function buildParameterRow(nodeId, param, onDraftChange) {
+  const drafts = getNodeDrafts(nodeId);
+  const statuses = getNodeParamStatuses(nodeId);
+  const hasDraft = drafts.has(param.name);
+  const currentVal = hasDraft ? drafts.get(param.name) : param.value;
+  const isBusy = paramBatchBusy.has(nodeId);
+
   const statusEl = el('div', { className: 'param-status' });
+  const pendingPill = el('span', { className: 'pill warn', text: 'pending', hidden: true });
   const top = el('div', { className: 'param-top' }, [
     el('span', { className: 'param-name', text: param.name, title: param.description || '' }),
-    el('span', { className: 'pill', text: param.type }),
+    el('div', { className: 'desc-badge-row' }, [
+      pendingPill,
+      el('span', { className: 'pill', text: param.type }),
+    ]),
   ]);
 
   if (param.read_only) {
-    top.appendChild(el('span', { className: 'pill warn', text: 'read-only' }));
-  }
-
-  const controls = el('div', { className: 'param-controls' });
-
-  if (param.type === 'bool') {
-    const checkbox = el('input', {
-      type: 'checkbox',
-      checked: Boolean(param.value),
-      disabled: param.read_only,
-    });
-    const label = el('span', { text: checkbox.checked ? 'true' : 'false' });
-    checkbox.addEventListener('change', () => {
-      label.textContent = checkbox.checked ? 'true' : 'false';
-      saveParameter(nodeId, param, checkbox.checked, statusEl, null);
-    });
-    controls.appendChild(checkbox);
-    controls.appendChild(label);
-  } else {
-    const isNumeric = param.type === 'int' || param.type === 'double';
-    const range = param.type === 'int' ? param.integer_range : param.floating_point_range;
-    const formatted = Array.isArray(param.value)
-      ? JSON.stringify(param.value)
-      : (param.value === null || param.value === undefined ? '' : String(param.value));
-
-    const input = el('input', {
-      type: isNumeric ? 'number' : 'text',
-      value: formatted,
-      disabled: param.read_only,
-    });
-    if (isNumeric) {
-      input.step = param.type === 'int' ? '1' : 'any';
-    }
-
-    if (range && !param.read_only && range.to > range.from) {
-      const slider = el('input', {
-        type: 'range',
-        min: range.from,
-        max: range.to,
-        step: range.step > 0 ? range.step : (param.type === 'int' ? 1 : 0.01),
-        value: Number(param.value || range.from),
-      });
-      slider.addEventListener('input', () => {
-        input.value = slider.value;
-      });
-      input.addEventListener('input', () => {
-        slider.value = input.value;
-      });
-      controls.appendChild(slider);
-    }
-
-    controls.appendChild(input);
-
-    if (!param.read_only) {
-      const applyBtn = el('button', {
-        type: 'button',
-        className: 'btn-small btn-primary',
-        text: 'Set',
-      });
-      const submit = () => {
-        const val = isNumeric ? Number(input.value) : input.value;
-        saveParameter(nodeId, param, val, statusEl, applyBtn);
-      };
-      applyBtn.addEventListener('click', submit);
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') submit();
-      });
-      controls.appendChild(applyBtn);
-    }
+    top.lastChild.appendChild(el('span', { className: 'pill warn', text: 'read-only' }));
   }
 
   const card = el('div', { className: 'param-card' }, [top]);
   if (param.description) {
     card.appendChild(el('div', { className: 'item-sub', text: param.description }));
   }
+
+  const controls = el('div', { className: 'param-controls' });
+  let applyBtn = null;
+  let readCurrentValue = () => currentVal;
+
+  const syncRowVisualState = () => {
+    const dirty = !param.read_only && drafts.has(param.name) && !valuesEqualForParam(param, drafts.get(param.name), param.value);
+    card.classList.toggle('dirty', dirty);
+    pendingPill.hidden = !dirty;
+
+    const savedStatus = statuses.get(param.name);
+    if (savedStatus) {
+      statusEl.className = savedStatus.kind === 'ok'
+        ? 'param-status ok'
+        : (savedStatus.kind === 'error' ? 'param-status error' : 'param-status');
+      statusEl.textContent = savedStatus.text;
+    } else if (dirty) {
+      statusEl.className = 'param-status pending';
+      statusEl.textContent = 'Pending — click Set or Apply All';
+    } else {
+      statusEl.className = 'param-status';
+      statusEl.textContent = '';
+    }
+    if (applyBtn) {
+      applyBtn.className = dirty ? 'btn-small btn-primary' : 'btn-small';
+      applyBtn.disabled = isBusy;
+    }
+  };
+
+  if (param.type === 'bool') {
+    const checkbox = el('input', {
+      type: 'checkbox',
+      checked: Boolean(currentVal),
+      disabled: param.read_only || isBusy,
+    });
+    const label = el('span', { className: 'param-bool-label', text: checkbox.checked ? 'true' : 'false' });
+    readCurrentValue = () => checkbox.checked;
+    checkbox.addEventListener('change', () => {
+      label.textContent = checkbox.checked ? 'true' : 'false';
+      setParamDraft(nodeId, param, checkbox.checked);
+      syncRowVisualState();
+      if (onDraftChange) onDraftChange();
+    });
+    controls.appendChild(checkbox);
+    controls.appendChild(label);
+  } else {
+    const isNumeric = param.type === 'int' || param.type === 'double';
+    const range = param.type === 'int' ? param.integer_range : param.floating_point_range;
+    const formatted = formatParamValue(param, currentVal);
+
+    const input = el('input', {
+      type: isNumeric ? 'number' : 'text',
+      value: formatted,
+      disabled: param.read_only || isBusy,
+    });
+    if (isNumeric) {
+      input.step = param.type === 'int' ? '1' : 'any';
+    }
+    readCurrentValue = () => (isNumeric ? input.value : input.value);
+
+    let slider = null;
+    if (range && !param.read_only && range.to > range.from) {
+      slider = el('input', {
+        type: 'range',
+        min: range.from,
+        max: range.to,
+        step: range.step > 0 ? range.step : (param.type === 'int' ? 1 : 0.01),
+        value: Number.isFinite(Number(currentVal)) ? Number(currentVal) : range.from,
+        disabled: isBusy,
+      });
+      slider.addEventListener('input', () => {
+        input.value = slider.value;
+        setParamDraft(nodeId, param, input.value);
+        syncRowVisualState();
+        if (onDraftChange) onDraftChange();
+      });
+      controls.appendChild(slider);
+    }
+
+    input.addEventListener('input', () => {
+      if (slider && input.value.trim() !== '' && Number.isFinite(Number(input.value))) {
+        slider.value = input.value;
+      }
+      setParamDraft(nodeId, param, input.value);
+      syncRowVisualState();
+      if (onDraftChange) onDraftChange();
+    });
+    controls.appendChild(input);
+  }
+
+  if (!param.read_only) {
+    applyBtn = el('button', {
+      type: 'button',
+      className: 'btn-small',
+      text: 'Set',
+      disabled: isBusy,
+      onClick: () => {
+        saveParameter(nodeId, param, readCurrentValue(), statusEl, applyBtn, () => {
+          syncRowVisualState();
+          if (onDraftChange) onDraftChange();
+        });
+      },
+    });
+    controls.appendChild(applyBtn);
+  }
+
   card.appendChild(controls);
   card.appendChild(statusEl);
+  syncRowVisualState();
   return card;
 }
 
@@ -2341,8 +2556,56 @@ function renderNodeDetail(id) {
     if (!shown.length) {
       detailEl.appendChild(el('div', { className: 'muted-note', text: 'No parameters declared.' }));
     } else {
+      const hasEditable = allParams.some((p) => !p.read_only);
+      const batchSummary = el('span', { className: 'param-batch-summary' });
+      const applyAllBtn = el('button', {
+        type: 'button',
+        className: 'btn-small btn-primary',
+        onClick: () => applyAllParameters(id),
+      });
+      const discardBtn = el('button', {
+        type: 'button',
+        className: 'btn-small',
+        text: 'Discard',
+        onClick: () => {
+          discardNodeParamDrafts(id);
+          renderNodeDetail(id);
+        },
+      });
+      const batchBar = el('div', { className: 'param-batch-bar' }, [
+        batchSummary,
+        el('div', { className: 'param-batch-actions' }, [discardBtn, applyAllBtn]),
+      ]);
+
+      const syncBatchBar = () => {
+        const busy = paramBatchBusy.has(id);
+        const pending = getPendingParams(id);
+        const count = pending.length;
+        const shownNames = new Set(shown.map((p) => p.name));
+        const hiddenCount = pending.filter(({ param }) => !shownNames.has(param.name)).length;
+        batchBar.classList.toggle('has-pending', count > 0);
+        if (busy) {
+          batchSummary.textContent = 'Applying parameter updates...';
+          applyAllBtn.textContent = 'Applying...';
+        } else if (count > 0) {
+          const suffix = hiddenCount > 0 ? ` (${hiddenCount} in system params)` : '';
+          batchSummary.textContent = `${count} unapplied ${count === 1 ? 'change' : 'changes'}${suffix}`;
+          applyAllBtn.textContent = `Apply All (${count})`;
+        } else {
+          batchSummary.textContent = 'Edits stay pending until Set or Apply All';
+          applyAllBtn.textContent = 'Apply All';
+        }
+        applyAllBtn.disabled = busy || count === 0;
+        discardBtn.disabled = busy || count === 0;
+      };
+
+      if (hasEditable) {
+        syncBatchBar();
+        detailEl.appendChild(batchBar);
+      }
+
       const list = el('div', { className: 'item-list' });
-      shown.forEach((param) => list.appendChild(buildParameterRow(id, param)));
+      shown.forEach((param) => list.appendChild(buildParameterRow(id, param, syncBatchBar)));
       detailEl.appendChild(list);
     }
 

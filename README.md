@@ -1,8 +1,10 @@
-# MMR E-Driverless Node Visualizer (`mmr_ros_graph`) — `dev` Branch
+# `feature/manual-parameter-apply` — MMR E-Driverless Node Visualizer (`mmr_ros_graph`)
 
-> **Development & Integration Branch (`dev`):** Active staging branch for **More Modena Racing (MMR)** E-Driverless where verified `feature/*` branches are integrated before release to `main`.
+> **Feature Branch:** `feature/manual-parameter-apply` (targets `dev`)
 >
-> **Current Integration Target:** `V1.1` (`1.1.0`) · **Upstream:** `main`
+> **Prepared by:** Saish Shinde (`saishshinde15`, `392180@studenti.unimore.it`)
+>
+> **Summary:** Safe manual-apply workflow for node parameters — edits (including boolean toggles) stay local/pending until **Set** or **Apply All** is clicked.
 
 [🇬🇧 English](#-english-documentation) | [🇮🇹 Italiano](#-documentazione-in-italiano)
 
@@ -70,21 +72,11 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
 
 ### Features & Controls
 
-#### Contributing on `dev` (Development Workflow)
-1. Branch off the latest `dev` using a descriptive feature name:
-   ```bash
-   git checkout dev && git pull origin dev
-   git checkout -b feature/<feature-name>
-   ```
-2. Document your feature and who prepared it in that **feature branch's** `README.md`.
-3. Run tests (`python3 -m unittest -v` and `colcon test --packages-select mmr_ros_graph`) before opening a Pull Request into `dev`.
-4. Once integrated changes on `dev` are verified together, merge `dev` → `main` via Pull Request and tag the release.
-
-#### Integrated Changes (V1.1)
-- **Visual Theme & Color Coding**: Uniform deep-slate node cards (`#1e293b`), soft-violet `/topic` pills, deterministic 6-color palette for healthy topic wires (one distinct hue per topic), textured publisher (`Out`) / subscriber (`In`) port pins, and hollow arrowheads for unconnected leaf stubs.
-- **Collapsible Legend (`L`)**: Bottom-left **Legend** card summarizing graph elements, directional pins, active wire hues, QoS warnings/mismatches, selected links, and leaf stubs.
-- **In-Browser Interface Schema Inspector (`/api/interface`)**: Inspect message, service, and action fields (`ros2 interface show` equivalent) plus expandable raw `.msg` / `.srv` / `.action` definitions directly in the **Selection** sidebar.
-- **Interactive Service Caller (`/api/service/call`)**: Expand any node service to inspect its request/response schema and invoke it live (quick `Send true`/`Send false` buttons for `SetBool`, one-click call for empty `Trigger` services, or JSON request editor).
+#### Feature Scope (`feature/manual-parameter-apply` — Prepared by Saish Shinde)
+- **No Automatic Parameter Writes** (`static/app.js`, `static/style.css`): Toggling boolean checkboxes, dragging sliders, or editing numeric/text/array inputs never updates the running ROS 2 node automatically.
+- **Explicit `Set` Button on Every Control (Including Booleans)**: Boolean parameters now display a **`Set`** button alongside the checkbox, matching numeric/string parameters (`Enter` no longer submits implicitly).
+- **Pending Draft Preservation Across Live Updates**: Unapplied edits are stored per node in `paramDrafts` and highlighted in amber (`pending` badge + `.dirty` card) so live SSE graph refreshes or tab switches never discard unsaved changes.
+- **Batch `Apply All (N)` & `Discard` Bar**: Apply multiple pending edits sequentially with per-parameter `Saved` / `Rejected` status feedback, or click **`Discard`** to revert unapplied drafts to live node values.
 
 #### Graph View Modes & Filters (`rqt_graph` parity)
 - **View Mode selector**:
@@ -198,21 +190,11 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
 
 ### Funzionalità e Comandi dell'Interfaccia
 
-#### Contributi su `dev` (Flusso di Sviluppo)
-1. Crea un branch partendo da `dev` aggiornato usando il nome della feature:
-   ```bash
-   git checkout dev && git pull origin dev
-   git checkout -b feature/<nome-feature>
-   ```
-2. Documenta la feature e chi l'ha preparata nel `README.md` di quel **feature branch**.
-3. Esegui i test (`python3 -m unittest -v` e `colcon test --packages-select mmr_ros_graph`) prima di aprire una Pull Request verso `dev`.
-4. Quando le modifiche integrate su `dev` sono state verificate insieme, apri una Pull Request da `dev` verso `main` e pubblica il tag di release.
-
-#### Modifiche Integrate (V1.1)
-- **Tema Visivo & Codifica Colori**: Nodi uniformi color ardesia scuro (`#1e293b`), badge `/topic` viola tenue, palette deterministica a 6 colori per i collegamenti attivi (un colore distinto per topic), porte di ingresso (`In`) e uscita (`Out`) con icone dedicate e frecce vuote per i *leaf stub* non collegati.
-- **Legenda Richiudibile (`L`)**: Pannello **Legend** in basso a sinistra con il riepilogo di nodi, topic, porte, colori dei collegamenti, warning/errori QoS e *leaf stub*.
-- **Ispettore Schemi Interfacce (`/api/interface`)**: Visualizza nel pannello **Selection** i campi di messaggi, servizi e azioni (equivalente a `ros2 interface show`) e la definizione `.msg` / `.srv` / `.action`.
-- **Chiamata Servizi Interattiva (`/api/service/call`)**: Espandi qualsiasi servizio di un nodo per ispezionarne lo schema ed eseguirlo in tempo reale (`Send true`/`Send false` per `SetBool`, chiamata rapida per `Trigger` o editor JSON).
+#### Dettaglio Feature (`feature/manual-parameter-apply` — Preparato da Saish Shinde)
+- **Nessuna Scrittura Automatica dei Parametri** (`static/app.js`, `static/style.css`): La selezione di checkbox booleane, lo spostamento di slider o la modifica di input numerici/testuali non invia mai aggiornamenti automatici al nodo ROS 2.
+- **Pulsante `Set` Esplicito su Tutti i Controlli (Inclusi i Booleani)**: Anche i parametri booleani hanno il pulsante **`Set`** (e il tasto `Invio` non invia più modifiche involontarie).
+- **Conservazione delle Bozze durante gli Aggiornamenti Live**: Le modifiche non applicate vengono salvate per nodo in `paramDrafts` ed evidenziate in ambra (`pending`), così gli aggiornamenti SSE del grafo non cancellano le modifiche in corso.
+- **Barra `Apply All (N)` & `Discard`**: Applica in sequenza tutte le modifiche in sospeso con feedback `Saved` / `Rejected` per singolo parametro oppure premi **`Discard`** per ripristinare i valori attivi del nodo.
 
 #### Modalità di Visualizzazione e Filtri (equivalenti a `rqt_graph`)
 - **Selettore `View`**:

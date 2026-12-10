@@ -1,8 +1,6 @@
-# MMR E-Driverless Node Visualizer (`mmr_ros_graph`) — `dev` Branch
+# MMR E-Driverless Node Visualizer (`mmr_ros_graph`) — v1.1
 
-> **Development & Integration Branch (`dev`):** Active staging branch for **More Modena Racing (MMR)** E-Driverless where verified `feature/*` branches are integrated before release to `main`.
->
-> **Current Integration Target:** `V1.1` (`1.1.0`) · **Upstream:** `main`
+> Live browser cockpit for **ROS 2 Humble** computation graphs — built for **More Modena Racing (MMR)** E-Driverless (`main` production release `V1.1` / `1.1.0`).
 
 [🇬🇧 English](#-english-documentation) | [🇮🇹 Italiano](#-documentazione-in-italiano)
 
@@ -70,17 +68,7 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
 
 ### Features & Controls
 
-#### Contributing on `dev` (Development Workflow)
-1. Branch off the latest `dev` using a descriptive feature name:
-   ```bash
-   git checkout dev && git pull origin dev
-   git checkout -b feature/<feature-name>
-   ```
-2. Document your feature and who prepared it in that **feature branch's** `README.md`.
-3. Run tests (`python3 -m unittest -v` and `colcon test --packages-select mmr_ros_graph`) before opening a Pull Request into `dev`.
-4. Once integrated changes on `dev` are verified together, merge `dev` → `main` via Pull Request and tag the release.
-
-#### Integrated Changes (V1.1)
+#### Release Highlights (`v1.1`)
 - **Visual Theme & Color Coding**: Uniform deep-slate node cards (`#1e293b`), soft-violet `/topic` pills, deterministic 6-color palette for healthy topic wires (one distinct hue per topic), textured publisher (`Out`) / subscriber (`In`) port pins, and hollow arrowheads for unconnected leaf stubs.
 - **Collapsible Legend (`L`)**: Bottom-left **Legend** card summarizing graph elements, directional pins, active wire hues, QoS warnings/mismatches, selected links, and leaf stubs.
 - **In-Browser Interface Schema Inspector (`/api/interface`)**: Inspect message, service, and action fields (`ros2 interface show` equivalent) plus expandable raw `.msg` / `.srv` / `.action` definitions directly in the **Selection** sidebar.
@@ -198,17 +186,7 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
 
 ### Funzionalità e Comandi dell'Interfaccia
 
-#### Contributi su `dev` (Flusso di Sviluppo)
-1. Crea un branch partendo da `dev` aggiornato usando il nome della feature:
-   ```bash
-   git checkout dev && git pull origin dev
-   git checkout -b feature/<nome-feature>
-   ```
-2. Documenta la feature e chi l'ha preparata nel `README.md` di quel **feature branch**.
-3. Esegui i test (`python3 -m unittest -v` e `colcon test --packages-select mmr_ros_graph`) prima di aprire una Pull Request verso `dev`.
-4. Quando le modifiche integrate su `dev` sono state verificate insieme, apri una Pull Request da `dev` verso `main` e pubblica il tag di release.
-
-#### Modifiche Integrate (V1.1)
+#### Novità della Release (`v1.1`)
 - **Tema Visivo & Codifica Colori**: Nodi uniformi color ardesia scuro (`#1e293b`), badge `/topic` viola tenue, palette deterministica a 6 colori per i collegamenti attivi (un colore distinto per topic), porte di ingresso (`In`) e uscita (`Out`) con icone dedicate e frecce vuote per i *leaf stub* non collegati.
 - **Legenda Richiudibile (`L`)**: Pannello **Legend** in basso a sinistra con il riepilogo di nodi, topic, porte, colori dei collegamenti, warning/errori QoS e *leaf stub*.
 - **Ispettore Schemi Interfacce (`/api/interface`)**: Visualizza nel pannello **Selection** i campi di messaggi, servizi e azioni (equivalente a `ros2 interface show`) e la definizione `.msg` / `.srv` / `.action`.

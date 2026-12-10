@@ -1,3 +1,5 @@
+"""Unit tests for rclpy snapshot building, async parameter RPCs, stdio bridge, and HTTP/SSE server."""
+
 import io
 import json
 import sys
@@ -12,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from mmr_ros_graph.interfaces import describe_interface
+from mmr_ros_graph.interfaces import parse_interface_name
 from mmr_ros_graph.model import Endpoint
 from mmr_ros_graph.model import GraphSnapshot
 from mmr_ros_graph.model import TopicInfo
@@ -20,6 +24,7 @@ from mmr_ros_graph.params import build_parameter_value
 from mmr_ros_graph.params import decode_parameter_value
 from mmr_ros_graph.params import merge_parameter_details
 from mmr_ros_graph.params import normalize_node_name
+from mmr_ros_graph.params import start_call_service
 from mmr_ros_graph.params import start_get_parameters
 from mmr_ros_graph.params import start_set_parameter
 from mmr_ros_graph.rclpy_backend import build_snapshot_from_raw
@@ -120,7 +125,10 @@ class _FakeTopicEndpoint:
 
 
 class RclpyBackendUnitTests(unittest.TestCase):
+    """Tests pure snapshot construction and JSON-safe message sanitization without ROS running."""
+
     def test_build_snapshot_detects_duplicates_actions_and_multi_qos_links(self):
+        """Verify duplicate nodes, action stripping, multi-QoS links, and diagnostics."""
         discovered = [
             ('talker', '/'),
             ('talker', '/'),
@@ -175,6 +183,7 @@ class RclpyBackendUnitTests(unittest.TestCase):
         self.assertTrue(snap.topics[1].is_action_internal())
 
     def test_json_safe_handles_nan_bytes_and_truncation(self):
+        """Verify non-finite floats, long byte arrays, and oversized lists serialize cleanly."""
         payload = json_safe({
             'nan': float('nan'),
             'inf': float('inf'),
@@ -191,10 +200,14 @@ class RclpyBackendUnitTests(unittest.TestCase):
 
 
 class ParamsUnitTests(unittest.TestCase):
+    """Tests parameter value coercion and non-blocking `AsyncServiceRunner` get/set pipelines."""
+
     def setUp(self):
+        """Install fake `rcl_interfaces` stubs before running ROS-free parameter tests."""
         _install_fake_rcl_interfaces()
 
     def test_value_coercion_and_decode(self):
+        """Verify bool, array, and strict bool-to-int validation rules."""
         self.assertEqual(normalize_node_name('talker'), '/talker')
         pv, tname, val = build_parameter_value('bool', 'true')
         self.assertEqual((tname, val), ('bool', True))
@@ -208,6 +221,7 @@ class ParamsUnitTests(unittest.TestCase):
             build_parameter_value('int', True)
 
     def test_async_get_and_set_parameters(self):
+        """Exercise full list -> describe+get and get_types -> set RPC state machines with client cleanup."""
         from rcl_interfaces.msg import ParameterValue
 
         pv = ParameterValue()
@@ -287,6 +301,7 @@ class ParamsUnitTests(unittest.TestCase):
         self.assertEqual(fake_node.destroyed, 5)
 
     def test_merge_parameter_details(self):
+        """Verify descriptors and decoded values merge into UI-ready dicts."""
         _install_fake_rcl_interfaces()
         from rcl_interfaces.msg import ParameterValue
 
@@ -298,9 +313,123 @@ class ParamsUnitTests(unittest.TestCase):
         self.assertEqual(merged[0]['value'], 'fast')
         self.assertTrue(merged[0]['read_only'])
 
+    def test_start_call_service_rejects_empty_service_name(self):
+        """Verify `start_call_service` fails immediately with a clear error when service name is empty."""
+        captured = []
+        start_call_service(None, '', 'std_srvs/srv/Trigger', {}, captured.append)
+        self.assertEqual(len(captured), 1)
+        self.assertFalse(captured[0]['ok'])
+        self.assertTrue(bool(captured[0]['error']))
+
+
+class InterfacesUnitTests(unittest.TestCase):
+    """Tests ROS 2 interface name parsing and `.msg`/`.srv`/`.action` schema introspection."""
+
+    def test_parse_interface_name_valid_and_invalid(self):
+        """Verify valid 3-part interface names normalize cleanly and malformed names raise `ValueError`."""
+        self.assertEqual(
+            parse_interface_name('  sensor_msgs/msg/LaserScan  '),
+            ('sensor_msgs', 'msg', 'LaserScan', 'sensor_msgs/msg/LaserScan'),
+        )
+        self.assertEqual(
+            parse_interface_name('std_srvs/srv/SetBool'),
+            ('std_srvs', 'srv', 'SetBool', 'std_srvs/srv/SetBool'),
+        )
+        self.assertEqual(
+            parse_interface_name('example_interfaces/action/Fibonacci'),
+            ('example_interfaces', 'action', 'Fibonacci', 'example_interfaces/action/Fibonacci'),
+        )
+        for bad in ('', 'LaserScan', 'pkg/foo/Bar', 'a/b/c/d'):
+            with self.assertRaises(ValueError):
+                parse_interface_name(bad)
+
+    def test_describe_interface_msg_srv_action_and_error(self):
+        """Verify `describe_interface` formats fields, raw definitions, sample requests, and errors."""
+        class _FakeMsg:
+            @staticmethod
+            def get_fields_and_field_types():
+                return {'data': 'string'}
+
+        class _FakeSetBool:
+            class Request:
+                @staticmethod
+                def get_fields_and_field_types():
+                    return {'data': 'boolean'}
+
+            class Response:
+                @staticmethod
+                def get_fields_and_field_types():
+                    return {'success': 'boolean', 'message': 'string'}
+
+        class _FakeAction:
+            class Goal:
+                @staticmethod
+                def get_fields_and_field_types():
+                    return {'order': 'int32'}
+
+            class Result:
+                @staticmethod
+                def get_fields_and_field_types():
+                    return {'sequence': 'sequence<int32>'}
+
+            class Feedback:
+                @staticmethod
+                def get_fields_and_field_types():
+                    return {'partial_sequence': 'sequence<int32>'}
+
+        fake_types = {
+            'std_msgs/msg/String': _FakeMsg,
+            'std_srvs/srv/SetBool': _FakeSetBool,
+            'example_interfaces/action/Fibonacci': _FakeAction,
+        }
+        fake_defs = {
+            ('std_msgs', 'msg', 'String'): 'string data\n',
+            ('std_srvs', 'srv', 'SetBool'): 'bool data\n---\nbool success\nstring message\n',
+            ('example_interfaces', 'action', 'Fibonacci'): 'int32 order\n---\nint32[] sequence\n---\nint32[] partial_sequence\n',
+        }
+
+        msg_info = describe_interface(
+            'std_msgs/msg/String',
+            loader=fake_types.__getitem__,
+            def_reader=lambda p, k, n: fake_defs[(p, k, n)],
+            to_ordereddict=lambda _cls: {'data': ''},
+        )
+        self.assertEqual(msg_info['error'], '')
+        self.assertEqual(msg_info['kind'], 'msg')
+        self.assertEqual(msg_info['sections'][0]['fields'], [{'name': 'data', 'type': 'string'}])
+        self.assertIsNone(msg_info['example_request'])
+
+        srv_info = describe_interface(
+            'std_srvs/srv/SetBool',
+            loader=fake_types.__getitem__,
+            def_reader=lambda p, k, n: fake_defs[(p, k, n)],
+            to_ordereddict=lambda _cls: {'data': False},
+        )
+        self.assertEqual(srv_info['error'], '')
+        self.assertEqual(srv_info['kind'], 'srv')
+        self.assertEqual([s['title'] for s in srv_info['sections']], ['Request', 'Response'])
+        self.assertEqual(srv_info['example_request'], {'data': False})
+        self.assertIn('bool success', srv_info['definition'])
+
+        act_info = describe_interface(
+            'example_interfaces/action/Fibonacci',
+            loader=fake_types.__getitem__,
+            def_reader=lambda p, k, n: fake_defs[(p, k, n)],
+            to_ordereddict=lambda _cls: {'order': 0},
+        )
+        self.assertEqual(act_info['error'], '')
+        self.assertEqual([s['title'] for s in act_info['sections']], ['Goal', 'Result', 'Feedback'])
+
+        err_info = describe_interface('not_valid')
+        self.assertTrue(bool(err_info['error']))
+        self.assertEqual(err_info['sections'], [])
+
 
 class BridgeAndServerTests(unittest.TestCase):
+    """Tests subprocess stdio RPC bridging and HTTP/SSE routes using in-memory transports."""
+
     def test_discovery_stream_reader_rpc_and_clean_eof_exit(self):
+        """Verify `DiscoveryStreamReader` streams graphs and correlates bidirectional JSON-line RPCs."""
         worker_script = (
             'import json, sys\n'
             'print(json.dumps({"kind": "graph", "payload": {"nodes": [{"id": "/talker"}], "topics": [], "links": [], "source": "rclpy", "error": ""}}), flush=True)\n'
@@ -313,6 +442,10 @@ class BridgeAndServerTests(unittest.TestCase):
             '    elif req["op"] == "watch_topic":\n'
             '        print(json.dumps({"kind": "topic_sample", "payload": {"topic": req["topic"], "active": True, "hz": 2.0, "kbps": 0.1, "count": 1, "sample": {"data": "hi"}}}), flush=True)\n'
             '        print(json.dumps({"kind": "reply", "id": req["id"], "payload": {"topic": req["topic"], "active": True, "error": ""}}), flush=True)\n'
+            '    elif req["op"] == "describe_interface":\n'
+            '        print(json.dumps({"kind": "reply", "id": req["id"], "payload": {"type": req["type"], "kind": "msg", "definition": "string data", "sections": [{"title": "Message fields", "fields": [{"name": "data", "type": "string"}]}], "example_request": None, "error": ""}}), flush=True)\n'
+            '    elif req["op"] == "call_service":\n'
+            '        print(json.dumps({"kind": "reply", "id": req["id"], "payload": {"ok": True, "service": req["service"], "type": req.get("type", ""), "response": {"success": True}, "duration_ms": 4.2, "error": ""}}), flush=True)\n'
         )
         reader = DiscoveryStreamReader(command=[sys.executable, '-c', worker_script])
         reader.start()
@@ -331,10 +464,19 @@ class BridgeAndServerTests(unittest.TestCase):
             watch = reader.watch_topic('/chatter')
             self.assertTrue(watch['active'])
             self.assertEqual(reader.topic_state()['hz'], 2.0)
+
+            iface = reader.describe_interface('std_msgs/msg/String')
+            self.assertEqual(iface['kind'], 'msg')
+            self.assertEqual(iface['sections'][0]['fields'][0]['name'], 'data')
+
+            srv_res = reader.call_service('/reset', 'std_srvs/srv/Trigger', {})
+            self.assertTrue(srv_res['ok'])
+            self.assertEqual(srv_res['service'], '/reset')
         finally:
             reader.stop()
 
     def test_discovery_stream_reader_captures_stderr_on_crash(self):
+        """Verify worker stderr crash diagnostics surface on the snapshot error field."""
         crash_script = 'import sys; print("ros2 boom", file=sys.stderr); sys.exit(2)'
         reader = DiscoveryStreamReader(command=[sys.executable, '-c', crash_script])
         reader.start()
@@ -347,6 +489,7 @@ class BridgeAndServerTests(unittest.TestCase):
             reader.stop()
 
     def test_http_handler_routes_and_sse_shutdown(self):
+        """Verify GET/POST API routes and immediate SSE stream wakeup upon `hub.close()`."""
         class _FakeReader:
             def get_parameters(self, node):
                 return {'node': node, 'parameters': [{'name': 'gain', 'type': 'double', 'value': 1.5}], 'error': ''}
@@ -365,6 +508,29 @@ class BridgeAndServerTests(unittest.TestCase):
 
             def clear_logs(self):
                 return None
+
+            def describe_interface(self, interface_type):
+                return {
+                    'type': interface_type,
+                    'kind': 'srv',
+                    'definition': 'bool data\n---\nbool success\nstring message',
+                    'sections': [
+                        {'title': 'Request', 'fields': [{'name': 'data', 'type': 'boolean'}]},
+                        {'title': 'Response', 'fields': [{'name': 'success', 'type': 'boolean'}]},
+                    ],
+                    'example_request': {'data': False},
+                    'error': '',
+                }
+
+            def call_service(self, service_name, service_type='', request=None, timeout=4.0):
+                return {
+                    'ok': True,
+                    'service': service_name,
+                    'type': service_type or 'std_srvs/srv/SetBool',
+                    'response': {'success': True, 'message': 'ok'},
+                    'duration_ms': 3.1,
+                    'error': '',
+                }
 
         hub = Hub()
         snap = GraphSnapshot(
@@ -428,6 +594,24 @@ class BridgeAndServerTests(unittest.TestCase):
         status, _h, body = run_request('GET /api/logs HTTP/1.1\r\nHost: localhost\r\n\r\n')
         self.assertIn('200 OK', status)
         self.assertEqual(json.loads(body)['logs'][0]['level_name'], 'WARN')
+
+        status, _h, body = run_request('GET /api/interface?type=std_srvs/srv/SetBool HTTP/1.1\r\nHost: localhost\r\n\r\n')
+        self.assertIn('200 OK', status)
+        self.assertEqual(json.loads(body)['kind'], 'srv')
+
+        status, _h, _b = run_request('GET /api/interface HTTP/1.1\r\nHost: localhost\r\n\r\n')
+        self.assertIn('400', status)
+
+        srv_body = json.dumps({'service': '/enable', 'type': 'std_srvs/srv/SetBool', 'request': {'data': True}})
+        status, _h, body = run_request(
+            f'POST /api/service/call HTTP/1.1\r\nHost: localhost\r\nContent-Length: {len(srv_body)}\r\n\r\n{srv_body}')
+        self.assertIn('200 OK', status)
+        self.assertTrue(json.loads(body)['ok'])
+
+        bad_srv_body = json.dumps({'type': 'std_srvs/srv/SetBool'})
+        status, _h, _b = run_request(
+            f'POST /api/service/call HTTP/1.1\r\nHost: localhost\r\nContent-Length: {len(bad_srv_body)}\r\n\r\n{bad_srv_body}')
+        self.assertIn('400', status)
 
         # Verify SSE stream emits initial graph, topic/log events, and wakes immediately on hub.close()
         sse_out = io.BytesIO()

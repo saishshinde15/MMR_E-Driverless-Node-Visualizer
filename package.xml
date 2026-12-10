@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>mmr_ros_graph</name>
-  <version>0.2.0</version>
+  <version>1.1.0</version>
   <description>Live browser view and diagnostics cockpit for a ROS 2 graph: nodes, QoS wires, parameters, topic monitor, and /rosout console.</description>
   <maintainer email="392180@studenti.unimore.it">saish</maintainer>
   <license>Apache-2.0</license>

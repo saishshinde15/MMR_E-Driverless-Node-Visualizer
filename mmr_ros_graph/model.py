@@ -1,6 +1,7 @@
 """Data model and serialization for the ROS 2 discovery graph."""
 
 from dataclasses import dataclass
+import math
 
 SYSTEM_TOPICS = ('/rosout', '/parameter_events')
 OWN_NODE = '/mmr_ros_graph'
@@ -37,6 +38,7 @@ class Endpoint:
     lifespan_ns: int = 0
 
     def qos_dict(self):
+        """Serialize QoS policy fields to a JSON-friendly dictionary."""
         return {
             'reliability': self.reliability,
             'durability': self.durability,
@@ -48,6 +50,7 @@ class Endpoint:
         }
 
     def qos_key(self):
+        """Return a hashable tuple uniquely identifying this node + QoS profile."""
         return (
             self.node,
             self.reliability,
@@ -60,6 +63,7 @@ class Endpoint:
         )
 
     def qos_summary(self):
+        """Format key QoS policies into a short human-readable string."""
         parts = [self.reliability or '?', self.durability or '?']
         if self.liveliness and self.liveliness not in ('SYSTEM_DEFAULT', 'AUTOMATIC'):
             parts.append(self.liveliness)
@@ -77,6 +81,7 @@ class ServiceEntry:
     system: bool = False
 
     def to_dict(self):
+        """Convert this service entry to a JSON-serializable dict."""
         return {
             'name': self.name,
             'type': self.msg_type,
@@ -93,6 +98,7 @@ class ActionEntry:
     role: str = 'server'
 
     def to_dict(self):
+        """Convert this action entry to a JSON-serializable dict."""
         return {
             'name': self.name,
             'type': self.action_type,
@@ -113,6 +119,7 @@ class NodeInfo:
     actions: tuple = ()
 
     def to_dict(self):
+        """Convert node metadata and attached services/clients/actions to JSON."""
         ns, short = split_node_name(self.id)
         return {
             'id': self.id,
@@ -137,9 +144,11 @@ class TopicInfo:
     action_internal: bool = False
 
     def is_system(self):
+        """Return True if this is a standard ROS 2 system topic (`/rosout`, `/parameter_events`)."""
         return self.system or (self.name in SYSTEM_TOPICS)
 
     def is_action_internal(self):
+        """Return True if this topic carries internal ROS 2 action feedback or status."""
         return self.action_internal or is_action_topic(self.name)
 
 
@@ -158,6 +167,7 @@ class Link:
     id: str = ''
 
     def link_id(self):
+        """Build a deterministic wire identifier incorporating topic and QoS policies."""
         if self.id:
             return self.id
         pub_tag = _qos_tag(self.pub_qos)
@@ -175,6 +185,7 @@ class Diagnostic:
     message: str
 
     def to_dict(self):
+        """Convert this diagnostic entry to a JSON-serializable dict."""
         return {
             'level': self.level,
             'kind': self.kind,
@@ -196,6 +207,7 @@ class GraphSnapshot:
     seq: int = 0
 
     def to_dict(self):
+        """Serialize the complete graph snapshot for HTTP/SSE transport."""
         return {
             'nodes': [_node_to_dict(item) for item in self.nodes],
             'topics': [
@@ -231,6 +243,7 @@ class GraphSnapshot:
 
 
 def _qos_tag(qos):
+    """Build a short canonical string key summarizing a QoS dictionary for link IDs."""
     if not qos:
         return ''
     return (
@@ -240,12 +253,14 @@ def _qos_tag(qos):
 
 
 def _node_to_dict(item):
+    """Normalize either a plain node ID string or a `NodeInfo` into a JSON dict."""
     if isinstance(item, str):
         return NodeInfo(item).to_dict()
     return item.to_dict()
 
 
 def _endpoint_dict(item):
+    """Normalize either a plain node ID string or an `Endpoint` into a JSON dict."""
     if isinstance(item, str):
         item = Endpoint(item)
     return {'node': item.node, 'qos': item.qos_dict()}
@@ -273,6 +288,7 @@ def is_action_topic(name):
 
 
 def _strip_action_suffix(msg_type, suffix):
+    """Strip `_SendGoal` from an action goal service type to obtain the base action interface type."""
     if isinstance(msg_type, (list, tuple)):
         msg_type = msg_type[0] if msg_type else 'unknown'
     if msg_type.endswith(suffix):
@@ -281,6 +297,7 @@ def _strip_action_suffix(msg_type, suffix):
 
 
 def _norm_type(msg_type):
+    """Extract a single message/service type string from rclpy's string-or-list values."""
     if isinstance(msg_type, (list, tuple)):
         return msg_type[0] if msg_type else 'unknown'
     return msg_type or 'unknown'
@@ -377,10 +394,37 @@ def qos_mismatch(publisher, subscriber):
 
 
 def empty_snapshot(source, error=''):
+    """Construct an empty `GraphSnapshot` carrying an error or startup status message."""
     return GraphSnapshot((), (), source, error)
 
 
+def json_safe(value, depth=0, max_seq=64):
+    """Convert ROS message values (ordered dicts, arrays, NaN/Inf, bytes) to JSON-safe types."""
+    if depth > 6:
+        return '<max depth>'
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, (bytes, bytearray)):
+        if len(value) > max_seq:
+            return f'<{len(value)} bytes>'
+        return list(value)
+    if hasattr(value, 'items'):
+        return {str(k): json_safe(v, depth + 1, max_seq) for k, v in value.items()}
+    if hasattr(value, 'tolist'):
+        value = value.tolist()
+    if isinstance(value, (list, tuple)):
+        total = len(value)
+        clipped = [json_safe(item, depth + 1, max_seq) for item in value[:max_seq]]
+        if total > max_seq:
+            clipped.append(f'... (+{total - max_seq} more)')
+        return clipped
+    return str(value)
+
+
 def _service_from_json(entry):
+    """Rebuild a `ServiceEntry` dataclass from a JSON dict."""
     return ServiceEntry(
         entry.get('name') or '',
         entry.get('type') or 'unknown',
@@ -389,6 +433,7 @@ def _service_from_json(entry):
 
 
 def _action_from_json(entry):
+    """Rebuild an `ActionEntry` dataclass from a JSON dict."""
     return ActionEntry(
         entry.get('name') or '',
         entry.get('type') or 'unknown',
@@ -397,6 +442,7 @@ def _action_from_json(entry):
 
 
 def _node_from_json(entry):
+    """Rebuild a `NodeInfo` dataclass from a JSON string ID or dict."""
     if isinstance(entry, str):
         return NodeInfo(entry)
     node_id = entry.get('id') or ''
@@ -461,6 +507,7 @@ def snapshot_from_payload(payload):
 
 
 def _endpoint_from_json(entry):
+    """Rebuild an `Endpoint` dataclass from a JSON node string or `{node, qos}` dict."""
     if isinstance(entry, str):
         return Endpoint(entry)
     qos = entry.get('qos') or {}

@@ -18,10 +18,12 @@ from mmr_ros_graph.model import unique_endpoints
 
 
 def ros2_executable():
+    """Locate the `ros2` binary or Mac wrapper script on PATH."""
     return shutil.which('ros2')
 
 
 def _run(args, timeout):
+    """Run one `ros2` CLI subcommand and raise RuntimeError with stderr/stdout if it fails."""
     completed = subprocess.run(
         args,
         check=False,
@@ -51,6 +53,7 @@ def parse_topic_list(text):
 
 
 def parse_node_list(text):
+    """Parse `ros2 node list` output lines into a tuple of leading-slash node IDs."""
     nodes = []
     for raw in text.splitlines():
         line = raw.strip()
@@ -60,6 +63,7 @@ def parse_node_list(text):
 
 
 def _blank_endpoint():
+    """Return an empty mutable dict used while accumulating indented `topic info -v` fields."""
     return {
         'name': '',
         'namespace': '/',
@@ -72,6 +76,7 @@ def _blank_endpoint():
 
 
 def _as_endpoint(current):
+    """Convert one parsed `topic info -v` block into an immutable `Endpoint`."""
     return Endpoint(
         join_node_name(current['namespace'], current['name']),
         current['reliability'],
@@ -133,6 +138,7 @@ def parse_topic_info(text, topic_name, fallback_type):
 
 
 def _nodes_from_topics(topics, listed_nodes):
+    """Merge node names from `ros2 node list` with endpoints seen on topics, excluding internal nodes."""
     names = set(listed_nodes)
     for topic in topics:
         names.update(item.node for item in topic.publishers)

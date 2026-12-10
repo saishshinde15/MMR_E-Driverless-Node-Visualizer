@@ -22,6 +22,7 @@ class DiscoveryStreamReader:
     """
 
     def __init__(self, period=1.0, on_graph=None, on_topic=None, on_log=None, command=None):
+        """Configure worker cadence, event callbacks, and optional custom command override."""
         self._period = float(period or 1.0)
         self._on_graph = on_graph
         self._on_topic = on_topic
@@ -52,6 +53,7 @@ class DiscoveryStreamReader:
         self._stderr_thread = None
 
     def start(self):
+        """Spawn the persistent worker subprocess and start stdout/stderr reader threads."""
         cmd = self._build_command()
         if cmd is None:
             self._store(empty_snapshot('discovery', 'ros2 was not found on PATH'))
@@ -76,6 +78,7 @@ class DiscoveryStreamReader:
         self._stderr_thread.start()
 
     def _build_command(self):
+        """Build the CLI command launching `live_graph worker`, or return `command` override."""
         if self._custom_command is not None:
             return list(self._custom_command)
         program = shutil.which('ros2')
@@ -92,6 +95,7 @@ class DiscoveryStreamReader:
         ]
 
     def stop(self):
+        """Close worker stdin to trigger clean EOF exit, escalating to terminate/kill if needed."""
         self._stop.set()
         self._fail_pending_rpc('discovery worker stopped')
         proc = self._proc
@@ -124,10 +128,12 @@ class DiscoveryStreamReader:
                         pass
 
     def snapshot(self):
+        """Return the latest received `GraphSnapshot`."""
         with self._lock:
             return self._snapshot
 
     def get_logs(self, node='', min_level=0):
+        """Return buffered `/rosout` log entries optionally filtered by node and level."""
         with self._lock:
             items = list(self._logs)
         if node:
@@ -138,16 +144,19 @@ class DiscoveryStreamReader:
         return items
 
     def clear_logs(self):
+        """Clear local `/rosout` cache and instruct the remote worker to clear its buffer."""
         with self._lock:
             self._logs.clear()
         if self._proc is not None and self._proc.poll() is None:
             self._rpc('clear_logs', {}, timeout=2.0, fallback={'ok': True})
 
     def topic_state(self):
+        """Return the latest watched-topic telemetry state dictionary."""
         with self._lock:
             return dict(self._topic_state)
 
     def get_parameters(self, node_name, timeout=5.0):
+        """Request parameter names, descriptors, and values for `node_name` via worker RPC."""
         return self._rpc(
             'get_params',
             {'node': node_name},
@@ -156,6 +165,7 @@ class DiscoveryStreamReader:
         )
 
     def set_parameter(self, node_name, name, value, param_type=None, timeout=5.0):
+        """Send a parameter update to `node_name` via worker RPC."""
         return self._rpc(
             'set_param',
             {'node': node_name, 'name': name, 'value': value, 'type': param_type},
@@ -164,6 +174,7 @@ class DiscoveryStreamReader:
         )
 
     def watch_topic(self, topic_name, msg_type='', timeout=4.0):
+        """Ask the worker to start or stop subscribing to `topic_name` (`''` disables watch)."""
         return self._rpc(
             'watch_topic',
             {'topic': topic_name or '', 'type': msg_type or ''},
@@ -171,7 +182,26 @@ class DiscoveryStreamReader:
             fallback={'topic': topic_name or '', 'active': False, 'error': 'Discovery worker unavailable'},
         )
 
+    def describe_interface(self, interface_type, timeout=4.0):
+        """Ask the ROS worker for field definitions and `.msg/.srv/.action` text for `interface_type`."""
+        return self._rpc(
+            'describe_interface',
+            {'type': interface_type or ''},
+            timeout=timeout,
+            fallback={'type': interface_type or '', 'kind': '', 'definition': '', 'sections': [], 'example_request': None, 'error': 'Discovery worker unavailable'},
+        )
+
+    def call_service(self, service_name, service_type='', request=None, timeout=5.0):
+        """Invoke a ROS 2 service inside the container worker and return the JSON reply."""
+        return self._rpc(
+            'call_service',
+            {'service': service_name or '', 'type': service_type or '', 'request': request or {}},
+            timeout=timeout,
+            fallback={'ok': False, 'service': service_name or '', 'type': service_type or '', 'response': None, 'error': 'Discovery worker unavailable'},
+        )
+
     def _rpc(self, op, args, timeout, fallback):
+        """Write one JSON-line request with a monotonic `id` and wait for its correlated reply."""
         proc = self._proc
         if self._stop.is_set() or proc is None or proc.poll() is not None or proc.stdin is None:
             return fallback
@@ -211,6 +241,7 @@ class DiscoveryStreamReader:
         return box.get('payload', fallback)
 
     def _fail_pending_rpc(self, reason):
+        """Wake and fail all waiting RPC callers when the worker stops unexpectedly."""
         with self._rpc_lock:
             pending = list(self._pending_rpc.items())
             self._pending_rpc.clear()
@@ -219,12 +250,14 @@ class DiscoveryStreamReader:
             event.set()
 
     def _store(self, snapshot):
+        """Store the latest snapshot and invoke the optional `on_graph` callback."""
         with self._lock:
             self._snapshot = snapshot
         if self._on_graph is not None:
             self._on_graph(snapshot)
 
     def _run_stderr(self):
+        """Capture the trailing stderr lines from the worker so crash causes surface in the UI."""
         stream = self._proc.stderr if self._proc is not None else None
         if stream is None:
             return
@@ -235,6 +268,7 @@ class DiscoveryStreamReader:
                     self._stderr_tail.append(text)
 
     def _run_stdout(self):
+        """Continuously parse JSON messages from worker stdout until stream EOF or stop."""
         stream = self._proc.stdout if self._proc is not None else None
         if stream is None:
             return
@@ -260,6 +294,7 @@ class DiscoveryStreamReader:
             self._store(empty_snapshot('discovery', reason))
 
     def _handle_message(self, message):
+        """Route one parsed worker JSON message (`graph`, `topic_sample`, `log`, or `reply`)."""
         kind = message.get('kind')
         if not kind:
             # Backward-compatible plain snapshot JSON line.

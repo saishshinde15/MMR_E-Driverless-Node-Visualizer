@@ -1098,6 +1098,54 @@ aside#inspector {
 
 .param-status.ok { color: var(--ok); }
 .param-status.error { color: var(--error); }
+.param-status.pending { color: #b45309; font-weight: 600; }
+
+.param-card.dirty {
+  border-color: #f59e0b;
+  border-left: 3px solid var(--warn);
+  background: #fffdf5;
+}
+
+.param-bool-label {
+  flex: 1 1 auto;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.param-batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  margin-top: 6px;
+  margin-bottom: 6px;
+  border: 1px solid #dbe4ee;
+  border-radius: 5px;
+  background: #f4f7fb;
+  font-size: 11.5px;
+}
+
+.param-batch-bar.has-pending {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.param-batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.param-batch-summary {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.param-batch-bar.has-pending .param-batch-summary {
+  color: #92400e;
+}
 
 .qos-table {
   width: 100%;

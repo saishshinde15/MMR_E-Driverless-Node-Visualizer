@@ -7,7 +7,7 @@ Reference guide for common ROS 2 Humble and `mmr_ros_graph` behaviors encountere
 ## 1. Live Parameter Updates Are Not Saved to YAML or Launch Files on Disk
 
 ### What Happens
-When you edit a parameter in the **Selection** sidebar (checkbox, slider + **Set**, or text/numeric input + **Set**), `mmr_ros_graph` calls the target node's `<node_name>/set_parameters` (`rcl_interfaces/srv/SetParameters`) service. The parameter updates **immediately in the running node's memory (RAM)**, **not** in any `.yaml` or `.launch.py` file on disk. Restarting the node reverts to its startup defaults.
+When you edit a parameter in the **Selection** sidebar (checkbox, slider, or text/numeric input) and explicitly press **Set** (or **Apply All**), `mmr_ros_graph` calls the target node's `<node_name>/set_parameters` (`rcl_interfaces/srv/SetParameters`) service. Nothing is sent automatically while toggling checkboxes or adjusting inputs. The parameter updates **immediately in the running node's memory (RAM)**, **not** in any `.yaml` or `.launch.py` file on disk. Restarting the node reverts to its startup defaults.
 
 ### Why ROS 2 Works This Way
 1. **Nodes do not track their source config file**: A node may get parameter values from compiled C++/Python defaults, inline dictionaries inside a launch file, CLI `--ros-args -p ...`, or multiple overlaid YAML files. ROS 2 (`ros2 param set`, `rqt_reconfigure`, and `mmr_ros_graph`) only sends `SetParameters` requests over DDS to live memory.

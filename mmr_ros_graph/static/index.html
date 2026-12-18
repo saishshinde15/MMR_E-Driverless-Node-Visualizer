@@ -7,13 +7,13 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <!-- Top bar: live connection status, view filters, search, exports, and sidebar toggle -->
+  <!-- Top bar: live status, view mode, quick search, and panel toggle (filters/exports live in Tools) -->
   <header>
     <div class="brand">MMR <span>ROS Graph</span></div>
     <div class="status">
       <span id="live" class="live">live</span>
       <span id="counts">waiting</span>
-      <button type="button" id="diag-pill" class="diag-pill" hidden title="View graph warnings and errors"></button>
+      <button type="button" id="diag-pill" class="diag-pill" hidden title="Open Health diagnostics"></button>
     </div>
 
     <div class="toolbar-controls">
@@ -26,23 +26,16 @@
         </select>
       </label>
 
-      <label class="toggle"><input id="system" type="checkbox"> system</label>
-      <label class="toggle"><input id="hide-leaf" type="checkbox"> hide leaf</label>
-      <label class="toggle"><input id="hide-dead" type="checkbox"> hide dead</label>
-      <label class="toggle"><input id="group-ns" type="checkbox" checked> group ns</label>
-
       <div class="search-wrap">
         <input id="search" type="search" placeholder="Search (Ctrl+F)" aria-label="Search nodes, topics, services, actions">
         <div id="search-results" class="search-results" hidden></div>
       </div>
 
-      <button type="button" id="export-json" class="btn-header" title="Download graph snapshot JSON">JSON</button>
-      <button type="button" id="export-svg" class="btn-header" title="Download graph SVG diagram">SVG</button>
       <button type="button" id="toggle-inspector" class="btn-header" aria-pressed="true" title="Slide sidebar in/out (Ctrl+Space)">Panel</button>
     </div>
   </header>
 
-  <!-- Main split workspace: interactive computation graph canvas + resizable sidebar -->
+  <!-- Main split workspace: interactive computation graph canvas + resizable sidebar with activity rail -->
   <div id="workspace" class="workspace">
     <!-- Pan/zoom computation graph viewport (namespace groups -> SVG wires -> node cards) -->
     <div id="canvas" tabindex="0" aria-label="ROS 2 computation graph canvas">
@@ -83,47 +76,196 @@
     <!-- Draggable splitter handle to resize the inspector panel width -->
     <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize inspector sidebar" tabindex="0"></div>
 
-    <!-- Collapsible right-hand inspector: Selection details, /rosout Console, and Health warnings -->
-    <aside id="inspector">
-      <div class="sidebar-top">
-        <div class="tablist" role="tablist" aria-label="Inspector panels">
-          <button type="button" role="tab" id="tab-selection" aria-selected="true" tabindex="0">Selection</button>
-          <button type="button" role="tab" id="tab-console" aria-selected="false" tabindex="-1">
-            Console <span id="log-badge" class="tab-badge" hidden>0</span>
-          </button>
-          <button type="button" role="tab" id="tab-health" aria-selected="false" tabindex="-1">
-            Health <span id="health-badge" class="tab-badge" hidden>0</span>
-          </button>
-        </div>
-        <button type="button" id="sidebar-collapse" class="sidebar-collapse" title="Slide sidebar away (Ctrl+Space)" aria-label="Hide sidebar">»</button>
-      </div>
-
-      <div id="panel-selection" class="tabpanel" role="tabpanel" aria-labelledby="tab-selection" tabindex="0">
-        <div id="detail" class="panel-inner">
-          <p class="muted-note">Click a node or wire to inspect QoS, services, actions, parameters, or live traffic. Drag canvas to pan; scroll to zoom; press <code>Ctrl+F</code> to search.</p>
-        </div>
-      </div>
-
-      <div id="panel-console" class="tabpanel" role="tabpanel" aria-labelledby="tab-console" hidden>
-        <div class="panel-inner console-wrap">
-          <div class="console-toolbar">
-            <select id="log-level" aria-label="Minimum log level">
-              <option value="0">ALL</option>
-              <option value="20">INFO+</option>
-              <option value="30">WARN+</option>
-              <option value="40">ERROR+</option>
-            </select>
-            <label class="toggle-dark"><input id="log-node-only" type="checkbox"> selected node</label>
-            <button type="button" id="log-pause" class="btn-small" aria-pressed="false">Pause</button>
-            <button type="button" id="log-clear" class="btn-small">Clear</button>
+    <!-- Right-hand structured workspace: active panel content + dark vertical activity rail -->
+    <aside id="inspector" aria-label="Inspector and diagnostic menus">
+      <div class="sidebar-main">
+        <div class="sidebar-header">
+          <div class="sidebar-header-text">
+            <h2 id="panel-title" class="sidebar-title">Inspector</h2>
+            <div id="panel-subtitle" class="sidebar-subtitle">Node, wire, or topic details</div>
           </div>
-          <div id="log-list" class="log-list"></div>
+          <button type="button" id="sidebar-collapse" class="sidebar-collapse" title="Slide sidebar away (Ctrl+Space)" aria-label="Hide sidebar">»</button>
+        </div>
+
+        <div class="sidebar-body">
+          <!-- Inspector panel (Node/Wire/Topic sub-tabbed view) -->
+          <div id="panel-selection" class="tabpanel" role="tabpanel" aria-labelledby="tab-selection" tabindex="0">
+            <div id="detail" class="panel-inner">
+              <div class="empty-state">
+                <div class="empty-title">No item selected</div>
+                <p class="muted-note">Click a node or wire on the canvas, or browse all items in <strong>Explorer</strong> to inspect QoS, services, actions, parameters, or live traffic.</p>
+                <div class="empty-actions">
+                  <button type="button" id="empty-open-explorer" class="btn-small btn-primary">Open Explorer</button>
+                  <button type="button" id="empty-open-health" class="btn-small">Check Health</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Explorer panel (searchable namespace directory) -->
+          <div id="panel-explorer" class="tabpanel" role="tabpanel" aria-labelledby="tab-explorer" hidden>
+            <div class="panel-inner explorer-wrap">
+              <div class="panel-toolbar">
+                <input id="explorer-search" type="search" class="panel-search" placeholder="Filter nodes, topics, services..." aria-label="Filter explorer items">
+              </div>
+              <div id="explorer-filters" class="chip-row" role="group" aria-label="Explorer categories">
+                <button type="button" class="filter-chip active" data-explorer-cat="nodes">Nodes <span id="exp-count-nodes" class="chip-count">0</span></button>
+                <button type="button" class="filter-chip" data-explorer-cat="topics">Topics <span id="exp-count-topics" class="chip-count">0</span></button>
+                <button type="button" class="filter-chip" data-explorer-cat="services">Services <span id="exp-count-services" class="chip-count">0</span></button>
+                <button type="button" class="filter-chip" data-explorer-cat="actions">Actions <span id="exp-count-actions" class="chip-count">0</span></button>
+              </div>
+              <div id="explorer-list" class="explorer-list"></div>
+            </div>
+          </div>
+
+          <!-- Console panel (/rosout log stream with severity pills, search, node dropdown, export) -->
+          <div id="panel-console" class="tabpanel" role="tabpanel" aria-labelledby="tab-console" hidden>
+            <div class="panel-inner console-wrap">
+              <div class="chip-row" role="group" aria-label="Log severity quick filter">
+                <button type="button" class="filter-chip active" data-log-chip="0">All <span id="log-count-all" class="chip-count">0</span></button>
+                <button type="button" class="filter-chip" data-log-chip="20">Info <span id="log-count-info" class="chip-count">0</span></button>
+                <button type="button" class="filter-chip warn" data-log-chip="30">Warn <span id="log-count-warn" class="chip-count">0</span></button>
+                <button type="button" class="filter-chip error" data-log-chip="40">Err <span id="log-count-err" class="chip-count">0</span></button>
+              </div>
+              <div class="console-toolbar">
+                <input id="log-search" type="search" class="panel-search" placeholder="Filter log messages..." aria-label="Filter log text">
+                <select id="log-level" aria-label="Minimum log level" hidden>
+                  <option value="0">ALL</option>
+                  <option value="20">INFO+</option>
+                  <option value="30">WARN+</option>
+                  <option value="40">ERROR+</option>
+                </select>
+                <select id="log-node-filter" aria-label="Filter logs by node">
+                  <option value="">All nodes</option>
+                </select>
+              </div>
+              <div class="console-actions">
+                <label class="toggle-dark"><input id="log-node-only" type="checkbox"> Follow selected node</label>
+                <div class="btn-group">
+                  <button type="button" id="log-pause" class="btn-small" aria-pressed="false">Pause</button>
+                  <button type="button" id="log-export" class="btn-small" title="Download visible logs">Export</button>
+                  <button type="button" id="log-clear" class="btn-small">Clear</button>
+                </div>
+              </div>
+              <div id="log-list" class="log-list"></div>
+            </div>
+          </div>
+
+          <!-- Health panel (KPI dashboard, category filters, grouped diagnostics, copy report) -->
+          <div id="panel-health" class="tabpanel" role="tabpanel" aria-labelledby="tab-health" hidden>
+            <div class="panel-inner health-wrap">
+              <div id="health-summary" class="kpi-grid"></div>
+              <div class="health-bar">
+                <div id="health-filters" class="chip-row" role="group" aria-label="Diagnostic filters">
+                  <button type="button" class="filter-chip active" data-health-filter="all">All</button>
+                  <button type="button" class="filter-chip error" data-health-filter="error">Errors</button>
+                  <button type="button" class="filter-chip warn" data-health-filter="warning">Warnings</button>
+                  <button type="button" class="filter-chip" data-health-filter="qos">QoS</button>
+                  <button type="button" class="filter-chip" data-health-filter="duplicate">Duplicates</button>
+                </div>
+                <button type="button" id="health-copy" class="btn-small" title="Copy diagnostics summary">Copy</button>
+              </div>
+              <div id="health-list"></div>
+            </div>
+          </div>
+
+          <!-- Tools panel (graph display filters, exports, canvas actions, keyboard shortcuts) -->
+          <div id="panel-tools" class="tabpanel" role="tabpanel" aria-labelledby="tab-tools" hidden>
+            <div class="panel-inner tools-wrap">
+              <div class="sec-head" style="margin-top: 0">Graph Filters</div>
+              <div class="tools-card">
+                <label class="tool-toggle">
+                  <input id="system" type="checkbox">
+                  <span class="tool-toggle-body">
+                    <strong>Show system entities</strong>
+                    <span class="item-sub">Include <code>/rosout</code>, <code>/parameter_events</code>, and parameter services.</span>
+                  </span>
+                </label>
+                <label class="tool-toggle">
+                  <input id="hide-leaf" type="checkbox">
+                  <span class="tool-toggle-body">
+                    <strong>Hide leaf topics</strong>
+                    <span class="item-sub">Hide stub topics that lack either a publisher or subscriber.</span>
+                  </span>
+                </label>
+                <label class="tool-toggle">
+                  <input id="hide-dead" type="checkbox">
+                  <span class="tool-toggle-body">
+                    <strong>Hide isolated nodes</strong>
+                    <span class="item-sub">Hide nodes with no active topic connections.</span>
+                  </span>
+                </label>
+                <label class="tool-toggle">
+                  <input id="group-ns" type="checkbox" checked>
+                  <span class="tool-toggle-body">
+                    <strong>Group by namespace</strong>
+                    <span class="item-sub">Show draggable enclosures for <code>/sensors</code>, <code>/control</code>, etc.</span>
+                  </span>
+                </label>
+              </div>
+
+              <div class="sec-head">Export Graph</div>
+              <div class="tools-card tools-btn-row">
+                <button type="button" id="export-json" class="btn-small btn-primary" title="Download graph snapshot JSON">Export JSON</button>
+                <button type="button" id="export-svg" class="btn-small" title="Download graph SVG diagram">Export SVG</button>
+              </div>
+
+              <div class="sec-head">Canvas &amp; Layout</div>
+              <div class="tools-card tools-btn-grid">
+                <button type="button" id="tool-fit" class="btn-small">Fit View</button>
+                <button type="button" id="tool-layout" class="btn-small">Auto Layout</button>
+                <button type="button" id="tool-minimap" class="btn-small">Toggle Minimap</button>
+                <button type="button" id="tool-legend" class="btn-small">Toggle Legend</button>
+                <button type="button" id="tool-reset-layout" class="btn-small">Reset Saved Positions</button>
+              </div>
+
+              <div class="sec-head">Keyboard Shortcuts</div>
+              <div class="tools-card shortcut-grid">
+                <kbd>Ctrl+F</kbd><span>Search nodes, topics, services</span>
+                <kbd>/</kbd><span>Quick focus search</span>
+                <kbd>Ctrl+Space</kbd><span>Show / hide panel</span>
+                <kbd>F</kbd><span>Fit graph to viewport</span>
+                <kbd>M</kbd><span>Toggle minimap</span>
+                <kbd>L</kbd><span>Toggle visual legend</span>
+                <kbd>+ / - / 0</kbd><span>Zoom in / out / reset 100%</span>
+                <kbd>Shift+Drag</kbd><span>Snap node to 24px grid</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div id="panel-health" class="tabpanel" role="tabpanel" aria-labelledby="tab-health" hidden>
-        <div id="health-list" class="panel-inner"></div>
-      </div>
+      <!-- Vertical activity rail (IDE / cockpit navigation) -->
+      <nav class="activity-rail" role="tablist" aria-orientation="vertical" aria-label="Workspace menus">
+        <button type="button" role="tab" id="tab-selection" class="rail-btn" aria-selected="true" tabindex="0" title="Inspector (node, wire, or topic)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+          <span>Inspect</span>
+          <span id="inspect-badge" class="rail-badge warn" hidden>0</span>
+        </button>
+
+        <button type="button" role="tab" id="tab-explorer" class="rail-btn" aria-selected="false" tabindex="-1" title="Explorer (browse all nodes, topics, services, actions)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="4" width="7" height="6" rx="1"/><rect x="14" y="14" width="7" height="6" rx="1"/><path d="M10 7h4M7 10v7h7"/></svg>
+          <span>Explore</span>
+        </button>
+
+        <button type="button" role="tab" id="tab-console" class="rail-btn" aria-selected="false" tabindex="-1" title="Console (/rosout logs)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 10 3 3-3 3m5 0h5"/></svg>
+          <span>Console</span>
+          <span id="log-badge" class="tab-badge rail-badge" hidden>0</span>
+        </button>
+
+        <button type="button" role="tab" id="tab-health" class="rail-btn" aria-selected="false" tabindex="-1" title="Health (QoS &amp; duplicate diagnostics)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V7l-8-4Z"/><path d="M8 12h2l1.5-3 2 6 1.5-3H16"/></svg>
+          <span>Health</span>
+          <span id="health-badge" class="tab-badge rail-badge" hidden>0</span>
+        </button>
+
+        <button type="button" role="tab" id="tab-tools" class="rail-btn" aria-selected="false" tabindex="-1" title="Tools (filters, exports, layout, shortcuts)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+          <span>Tools</span>
+          <span id="tools-badge" class="rail-badge info" hidden>0</span>
+        </button>
+      </nav>
     </aside>
   </div>
 

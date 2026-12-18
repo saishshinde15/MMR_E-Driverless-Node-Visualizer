@@ -65,15 +65,48 @@ const legendBodyEl = document.getElementById('legend-body');
 
 const tabButtons = Array.from(document.querySelectorAll('[role="tab"]'));
 const tabPanels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+const panelTitleEl = document.getElementById('panel-title');
+const panelSubtitleEl = document.getElementById('panel-subtitle');
+const inspectBadgeEl = document.getElementById('inspect-badge');
+const toolsBadgeEl = document.getElementById('tools-badge');
 const detailEl = document.getElementById('detail');
+
+const explorerSearchEl = document.getElementById('explorer-search');
+const explorerListEl = document.getElementById('explorer-list');
+const expCountNodesEl = document.getElementById('exp-count-nodes');
+const expCountTopicsEl = document.getElementById('exp-count-topics');
+const expCountServicesEl = document.getElementById('exp-count-services');
+const expCountActionsEl = document.getElementById('exp-count-actions');
+const explorerFilterBtns = Array.from(document.querySelectorAll('[data-explorer-cat]'));
+
 const healthListEl = document.getElementById('health-list');
 const healthBadgeEl = document.getElementById('health-badge');
+const healthSummaryEl = document.getElementById('health-summary');
+const healthCopyBtn = document.getElementById('health-copy');
+const healthFilterBtns = Array.from(document.querySelectorAll('[data-health-filter]'));
+
 const logBadgeEl = document.getElementById('log-badge');
 const logListEl = document.getElementById('log-list');
 const logLevelEl = document.getElementById('log-level');
+const logSearchEl = document.getElementById('log-search');
+const logNodeFilterEl = document.getElementById('log-node-filter');
 const logNodeOnlyEl = document.getElementById('log-node-only');
 const logPauseBtn = document.getElementById('log-pause');
+const logExportBtn = document.getElementById('log-export');
 const logClearBtn = document.getElementById('log-clear');
+const logCountAllEl = document.getElementById('log-count-all');
+const logCountInfoEl = document.getElementById('log-count-info');
+const logCountWarnEl = document.getElementById('log-count-warn');
+const logCountErrEl = document.getElementById('log-count-err');
+const logChipBtns = Array.from(document.querySelectorAll('[data-log-chip]'));
+
+const toolFitBtn = document.getElementById('tool-fit');
+const toolLayoutBtn = document.getElementById('tool-layout');
+const toolMinimapBtn = document.getElementById('tool-minimap');
+const toolLegendBtn = document.getElementById('tool-legend');
+const toolResetLayoutBtn = document.getElementById('tool-reset-layout');
+const emptyOpenExplorerBtn = document.getElementById('empty-open-explorer');
+const emptyOpenHealthBtn = document.getElementById('empty-open-health');
 
 /* Client-side graph state and DOM node/port/parameter/schema/service caches. */
 const positions = new Map();
@@ -129,7 +162,13 @@ let view = { x: 32, y: 28, scale: 1 };
 let showMinimap = false;
 let legendOpen = true;
 let sidebarOpen = true;
-let sidebarWidth = 380;
+let sidebarWidth = 440;
+let activeMainTab = 'tab-selection';
+let nodeSubTab = 'overview';
+let wireSubTab = 'overview';
+let explorerCategory = 'nodes';
+let healthFilter = 'all';
+let logFilterLevel = 0;
 let lastRenderState = { mode: 'all', ids: [], nodeMap: new Map(), topics: [], leafTopics: [], links: [], ports: { outs: {}, ins: {} } };
 
 let logs = [];
@@ -346,7 +385,7 @@ function loadState() {
     if (typeof saved.legendOpen === 'boolean') legendOpen = saved.legendOpen;
     if (typeof saved.sidebarOpen === 'boolean') sidebarOpen = saved.sidebarOpen;
     if (typeof saved.sidebarWidth === 'number') {
-      sidebarWidth = Math.max(280, Math.min(680, saved.sidebarWidth));
+      sidebarWidth = Math.max(340, Math.min(720, saved.sidebarWidth));
     }
   } catch (_err) {
     // Ignore storage access errors in private contexts.
@@ -1699,36 +1738,50 @@ function render() {
   syncNodes(ids, nodeMap, ports, links);
   drawDynamicLayers();
   applyViewportTransform();
+  updateToolsBadge();
+  syncInspectBadge();
   renderHealthPanel();
+  if (activeMainTab === 'tab-explorer') renderExplorer();
+  else updateExplorerCounts();
   refreshSelectedInspector();
 }
 
-/** Activate one sidebar tab (`Selection`, `Console`, or `Health`) and sync ARIA attributes. */
+const MAIN_PANEL_META = {
+  'tab-selection': { panel: 'panel-selection', title: 'Inspector', subtitle: 'Node, wire, or topic details' },
+  'tab-explorer': { panel: 'panel-explorer', title: 'Explorer', subtitle: 'Browse graph by namespace' },
+  'tab-console': { panel: 'panel-console', title: 'Console', subtitle: 'Live /rosout log stream' },
+  'tab-health': { panel: 'panel-health', title: 'Health', subtitle: 'QoS & duplicate diagnostics' },
+  'tab-tools': { panel: 'panel-tools', title: 'Tools', subtitle: 'Filters, exports & shortcuts' },
+};
+
+/** Activate one sidebar menu (`Inspect`, `Explore`, `Console`, `Health`, or `Tools`) and sync ARIA state. */
 function switchTab(tabId) {
-  const map = {
-    'tab-selection': 'panel-selection',
-    'tab-console': 'panel-console',
-    'tab-health': 'panel-health',
-  };
+  const meta = MAIN_PANEL_META[tabId] || MAIN_PANEL_META['tab-selection'];
+  activeMainTab = tabId in MAIN_PANEL_META ? tabId : 'tab-selection';
   tabButtons.forEach((btn) => {
-    const active = btn.id === tabId;
+    const active = btn.id === activeMainTab;
     btn.setAttribute('aria-selected', active ? 'true' : 'false');
     btn.tabIndex = active ? 0 : -1;
   });
   tabPanels.forEach((panel) => {
-    const visible = panel.id === map[tabId];
+    const visible = panel.id === meta.panel;
     panel.hidden = !visible;
     if (visible) panel.tabIndex = 0;
     else panel.removeAttribute('tabindex');
   });
+  if (panelTitleEl) panelTitleEl.textContent = meta.title;
+  if (panelSubtitleEl) panelSubtitleEl.textContent = meta.subtitle;
+  if (activeMainTab === 'tab-explorer') renderExplorer();
+  else if (activeMainTab === 'tab-health') renderHealthPanel();
+  else if (activeMainTab === 'tab-console') renderLogs();
 }
 
 tabButtons.forEach((btn, idx) => {
   btn.addEventListener('click', () => switchTab(btn.id));
   btn.addEventListener('keydown', (event) => {
     let nextIdx = idx;
-    if (event.key === 'ArrowRight') nextIdx = (idx + 1) % tabButtons.length;
-    else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIdx = (idx + 1) % tabButtons.length;
+    else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
     else if (event.key === 'Home') nextIdx = 0;
     else if (event.key === 'End') nextIdx = tabButtons.length - 1;
     else return;
@@ -1737,6 +1790,84 @@ tabButtons.forEach((btn, idx) => {
     switchTab(tabButtons[nextIdx].id);
   });
 });
+
+/** Update the `Inspect` rail badge with total unapplied parameter drafts across all nodes. */
+function syncInspectBadge() {
+  if (!inspectBadgeEl) return;
+  let total = 0;
+  paramDrafts.forEach((map) => { total += map.size; });
+  inspectBadgeEl.hidden = total === 0;
+  inspectBadgeEl.textContent = String(total);
+}
+
+/** Update the `Tools` rail badge when non-default graph display filters are active. */
+function updateToolsBadge() {
+  if (!toolsBadgeEl) return;
+  let activeFilters = 0;
+  if (systemBox.checked) activeFilters += 1;
+  if (hideLeafBox.checked) activeFilters += 1;
+  if (hideDeadBox.checked) activeFilters += 1;
+  if (!groupNsBox.checked) activeFilters += 1;
+  toolsBadgeEl.hidden = activeFilters === 0;
+  toolsBadgeEl.textContent = String(activeFilters);
+}
+
+/** Build a scrollable horizontal sub-tab bar paired with mounted panes (toggled via `hidden`). */
+function buildSubTabBar(tabs, activeId, onSelect) {
+  const validIds = tabs.map((t) => t.id);
+  let current = validIds.includes(activeId) ? activeId : validIds[0];
+  const bar = el('div', { className: 'subtabs', role: 'tablist' });
+  const btnMap = new Map();
+  const paneMap = new Map();
+
+  const activate = (nextId, focusBtn) => {
+    current = nextId;
+    tabs.forEach((tab) => {
+      const isActive = tab.id === current;
+      const btn = btnMap.get(tab.id);
+      const pane = paneMap.get(tab.id);
+      btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      btn.tabIndex = isActive ? 0 : -1;
+      pane.hidden = !isActive;
+      if (isActive && focusBtn && typeof btn.focus === 'function') btn.focus();
+      if (isActive && typeof btn.scrollIntoView === 'function') {
+        btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
+    if (onSelect) onSelect(current);
+  };
+
+  tabs.forEach((tab, idx) => {
+    const badgeEl = tab.count !== undefined && tab.count !== null
+      ? el('span', { className: `subtab-count${tab.pending ? ' pending' : ''}`, text: String(tab.count) })
+      : null;
+    const btn = el('button', {
+      type: 'button',
+      className: 'subtab-btn',
+      role: 'tab',
+      'aria-selected': tab.id === current ? 'true' : 'false',
+      tabindex: tab.id === current ? '0' : '-1',
+      onClick: () => activate(tab.id, false),
+    }, [tab.label, badgeEl]);
+    btn.addEventListener('keydown', (event) => {
+      let nextIdx = idx;
+      if (event.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+      else if (event.key === 'Home') nextIdx = 0;
+      else if (event.key === 'End') nextIdx = tabs.length - 1;
+      else return;
+      event.preventDefault();
+      activate(tabs[nextIdx].id, true);
+    });
+    btnMap.set(tab.id, btn);
+    bar.appendChild(btn);
+
+    const pane = el('div', { className: 'subtab-pane', role: 'tabpanel', hidden: tab.id !== current });
+    paneMap.set(tab.id, pane);
+  });
+
+  return { bar, paneMap, btnMap, activate };
+}
 
 /** Select a node on the canvas, open the sidebar, and render its Pub/Sub, Services, Actions, and Params. */
 function selectNode(id) {
@@ -2570,20 +2701,108 @@ function renderNodeDetail(id) {
   // Trigger parameter load early so any `description` / `node_description` param surfaces above.
   fetchNodeParameters(id, false);
 
-  detailEl.appendChild(el('strong', { text: id }));
-  detailEl.appendChild(buildDescriptionCard(describeNodeSummary(id, nodeInfo, outgoing, incoming, lastRenderState.links)));
+  const userServices = (nodeInfo.services || []).filter((s) => !s.system);
+  const sysServices = (nodeInfo.services || []).filter((s) => s.system);
+  const userClients = (nodeInfo.clients || []).filter((c) => !c.system);
+  const actions = nodeInfo.actions || [];
+  const pState = paramCache.get(id) || { loading: true, parameters: [], error: '', showSystem: false };
+  const allParams = pState.parameters || [];
+  const userParams = allParams.filter((p) => !p.name.startsWith('qos_overrides.') && p.name !== 'use_sim_time');
+  const sysParams = allParams.filter((p) => p.name.startsWith('qos_overrides.') || p.name === 'use_sim_time');
+  const shown = pState.showSystem ? allParams : (userParams.length ? userParams : allParams);
+  const initialPending = getPendingParams(id).length;
 
+  const header = el('div', { className: 'detail-header' }, [
+    el('div', { className: 'detail-header-row' }, [
+      el('h3', { className: 'detail-title', text: id }),
+      el('div', { className: 'detail-actions' }, [
+        el('button', {
+          type: 'button',
+          className: 'btn-small',
+          text: 'Center',
+          onClick: () => centerOnNode(id),
+        }),
+        el('button', {
+          type: 'button',
+          className: 'btn-small',
+          text: 'Logs',
+          onClick: () => {
+            logNodeOnlyEl.checked = true;
+            if (logNodeFilterEl) logNodeFilterEl.value = '';
+            switchTab('tab-console');
+          },
+        }),
+      ]),
+    ]),
+  ]);
   if (nodeInfo.count > 1) {
-    detailEl.appendChild(el('div', {
+    header.appendChild(el('div', {
       className: 'alert-box',
       text: `Warning: ${nodeInfo.count} active nodes share the exact name ${id}.`,
     }));
   }
+  detailEl.appendChild(header);
 
+  const subTabs = buildSubTabBar([
+    { id: 'overview', label: 'Overview' },
+    { id: 'pubsub', label: 'Pub/Sub', count: outgoing.length + incoming.length },
+    { id: 'services', label: 'Services', count: userServices.length + userClients.length + actions.length },
+    {
+      id: 'params',
+      label: 'Params',
+      count: initialPending > 0 ? `${initialPending}*` : allParams.length,
+      pending: initialPending > 0,
+    },
+  ], nodeSubTab, (nextId) => { nodeSubTab = nextId; });
+  detailEl.appendChild(subTabs.bar);
+
+  const overviewPane = subTabs.paneMap.get('overview');
+  const pubsubPane = subTabs.paneMap.get('pubsub');
+  const servicesPane = subTabs.paneMap.get('services');
+  const paramsPane = subTabs.paneMap.get('params');
+  detailEl.appendChild(overviewPane);
+  detailEl.appendChild(pubsubPane);
+  detailEl.appendChild(servicesPane);
+  detailEl.appendChild(paramsPane);
+
+  // Overview pane
+  overviewPane.appendChild(buildDescriptionCard(describeNodeSummary(id, nodeInfo, outgoing, incoming, lastRenderState.links)));
+  overviewPane.appendChild(el('div', { className: 'kpi-grid compact' }, [
+    el('button', { type: 'button', className: 'kpi-card', onClick: () => subTabs.activate('pubsub', false) }, [
+      el('span', { className: 'kpi-val', text: `${outgoing.length} / ${incoming.length}` }),
+      el('span', { className: 'kpi-label', text: 'Pub / Sub Topics' }),
+    ]),
+    el('button', { type: 'button', className: 'kpi-card', onClick: () => subTabs.activate('services', false) }, [
+      el('span', { className: 'kpi-val', text: String(userServices.length + actions.length) }),
+      el('span', { className: 'kpi-label', text: 'Services / Actions' }),
+    ]),
+    el('button', { type: 'button', className: `kpi-card${initialPending > 0 ? ' warn' : ''}`, onClick: () => subTabs.activate('params', false) }, [
+      el('span', { className: 'kpi-val', text: pState.loading && !allParams.length ? '…' : String(allParams.length) }),
+      el('span', { className: 'kpi-label', text: initialPending > 0 ? `Params (${initialPending} pending)` : 'Parameters' }),
+    ]),
+    el('button', {
+      type: 'button',
+      className: `kpi-card${(nodeLogCounts.get(id)?.error || 0) > 0 ? ' error' : ((nodeLogCounts.get(id)?.warn || 0) > 0 ? ' warn' : '')}`,
+      onClick: () => {
+        logNodeOnlyEl.checked = true;
+        if (logNodeFilterEl) logNodeFilterEl.value = '';
+        switchTab('tab-console');
+      },
+    }, [
+      el('span', { className: 'kpi-val', text: `${nodeLogCounts.get(id)?.error || 0} / ${nodeLogCounts.get(id)?.warn || 0}` }),
+      el('span', { className: 'kpi-label', text: 'Log Err / Warn' }),
+    ]),
+  ]));
+  overviewPane.appendChild(buildCliReferenceSection([
+    `ros2 node info ${id}`,
+    `ros2 param list ${id}`,
+  ]));
+
+  // Pub/Sub pane
   const renderTopicSection = (title, list, roleKey) => {
-    detailEl.appendChild(el('div', { className: 'sec-head', text: `${title} (${list.length})` }));
+    pubsubPane.appendChild(el('div', { className: 'sec-head', style: title === 'Publishes' ? 'margin-top: 2px' : '', text: `${title} (${list.length})` }));
     if (!list.length) {
-      detailEl.appendChild(el('div', { className: 'muted-note', text: 'none' }));
+      pubsubPane.appendChild(el('div', { className: 'muted-note', text: 'none' }));
       return;
     }
     const dirClass = roleKey === 'publishers' ? 'pill topic-pill dir-pub' : 'pill topic-pill dir-sub';
@@ -2603,16 +2822,15 @@ function renderNodeDetail(id) {
       row.addEventListener('click', () => selectTopic(topic.name));
       wrap.appendChild(row);
     });
-    detailEl.appendChild(wrap);
+    pubsubPane.appendChild(wrap);
   };
 
   renderTopicSection('Publishes', outgoing, 'publishers');
   renderTopicSection('Subscribes', incoming, 'subscribers');
 
-  // Actions (with expandable Goal/Result/Feedback schema)
-  const actions = nodeInfo.actions || [];
+  // Services / Actions / Clients pane
   if (actions.length) {
-    detailEl.appendChild(el('div', { className: 'sec-head', text: `Actions (${actions.length})` }));
+    servicesPane.appendChild(el('div', { className: 'sec-head', style: 'margin-top: 2px', text: `Actions (${actions.length})` }));
     const wrap = el('div', { className: 'item-list' });
     actions.forEach((act) => {
       const actKey = `act:${id}:${act.name}`;
@@ -2637,17 +2855,12 @@ function renderNodeDetail(id) {
       if (isOpen) row.appendChild(buildInterfaceSchemaBox(act.type, false));
       wrap.appendChild(row);
     });
-    detailEl.appendChild(wrap);
+    servicesPane.appendChild(wrap);
   }
 
-  // Interactive Services & Clients
-  const userServices = (nodeInfo.services || []).filter((s) => !s.system);
-  const sysServices = (nodeInfo.services || []).filter((s) => s.system);
-  const userClients = (nodeInfo.clients || []).filter((c) => !c.system);
-
-  detailEl.appendChild(el('div', { className: 'sec-head', text: `Services (${userServices.length})` }));
+  servicesPane.appendChild(el('div', { className: 'sec-head', style: actions.length ? '' : 'margin-top: 2px', text: `Services (${userServices.length})` }));
   if (!userServices.length && !userClients.length) {
-    detailEl.appendChild(el('div', { className: 'muted-note', text: sysServices.length ? `none (${sysServices.length} std param services hidden)` : 'none' }));
+    servicesPane.appendChild(el('div', { className: 'muted-note', text: sysServices.length ? `none (${sysServices.length} std param services hidden)` : 'none' }));
   } else {
     const wrap = el('div', { className: 'item-list' });
     userServices.forEach((srv) => wrap.appendChild(buildServiceCard(id, srv)));
@@ -2657,15 +2870,10 @@ function renderNodeDetail(id) {
         el('div', { className: 'item-sub', text: `${cli.type} — ${describeMessageType(cli.type)}` }),
       ]));
     });
-    detailEl.appendChild(wrap);
+    servicesPane.appendChild(wrap);
   }
 
-  // Parameters
-  const pState = paramCache.get(id) || { loading: true, parameters: [], error: '', showSystem: false };
-  const allParams = pState.parameters || [];
-  const userParams = allParams.filter((p) => !p.name.startsWith('qos_overrides.') && p.name !== 'use_sim_time');
-  const sysParams = allParams.filter((p) => p.name.startsWith('qos_overrides.') || p.name === 'use_sim_time');
-  const shown = pState.showSystem ? allParams : (userParams.length ? userParams : allParams);
+  // Parameters pane
 
   const exportStatusEl = el('div', { className: 'param-status param-export-status', hidden: true });
   const exportYamlBtn = el('button', {
@@ -2682,20 +2890,20 @@ function renderNodeDetail(id) {
     text: pState.loading ? 'Loading...' : 'Refresh',
     onClick: () => fetchNodeParameters(id, true),
   });
-  const paramHead = el('div', { className: 'sec-head' }, [
+  const paramHead = el('div', { className: 'sec-head', style: 'margin-top: 2px' }, [
     el('span', { text: `Parameters (${allParams.length})` }),
     el('div', { className: 'sec-head-actions' }, [exportYamlBtn, refreshBtn]),
   ]);
-  detailEl.appendChild(paramHead);
-  detailEl.appendChild(exportStatusEl);
+  paramsPane.appendChild(paramHead);
+  paramsPane.appendChild(exportStatusEl);
 
   if (pState.error) {
-    detailEl.appendChild(el('div', { className: 'alert-box error', text: pState.error }));
+    paramsPane.appendChild(el('div', { className: 'alert-box error', text: pState.error }));
   } else if (pState.loading && !allParams.length) {
-    detailEl.appendChild(el('div', { className: 'muted-note', text: 'Fetching node parameters...' }));
+    paramsPane.appendChild(el('div', { className: 'muted-note', text: 'Fetching node parameters...' }));
   } else {
     if (!shown.length) {
-      detailEl.appendChild(el('div', { className: 'muted-note', text: 'No parameters declared.' }));
+      paramsPane.appendChild(el('div', { className: 'muted-note', text: 'No parameters declared.' }));
     } else {
       const hasEditable = allParams.some((p) => !p.read_only);
       const batchSummary = el('span', { className: 'param-batch-summary' });
@@ -2738,16 +2946,25 @@ function renderNodeDetail(id) {
         }
         applyAllBtn.disabled = busy || count === 0;
         discardBtn.disabled = busy || count === 0;
+        const paramsTabBtn = subTabs.btnMap.get('params');
+        if (paramsTabBtn) {
+          const countEl = paramsTabBtn.querySelector('.subtab-count');
+          if (countEl) {
+            countEl.textContent = count > 0 ? `${count}*` : String(allParams.length);
+            countEl.classList.toggle('pending', count > 0);
+          }
+        }
+        syncInspectBadge();
       };
 
       if (hasEditable) {
         syncBatchBar();
-        detailEl.appendChild(batchBar);
+        paramsPane.appendChild(batchBar);
       }
 
       const list = el('div', { className: 'item-list' });
       shown.forEach((param) => list.appendChild(buildParameterRow(id, param, syncBatchBar)));
-      detailEl.appendChild(list);
+      paramsPane.appendChild(list);
     }
 
     if (sysParams.length && userParams.length) {
@@ -2761,14 +2978,9 @@ function renderNodeDetail(id) {
           renderNodeDetail(id);
         },
       });
-      detailEl.appendChild(toggleSysBtn);
+      paramsPane.appendChild(toggleSysBtn);
     }
   }
-
-  detailEl.appendChild(buildCliReferenceSection([
-    `ros2 node info ${id}`,
-    `ros2 param list ${id}`,
-  ]));
 }
 
 /** Build the Live Monitor card (Hz, KB/s, and JSON sample preview) toggled via `POST /api/topic/watch`. */
@@ -2823,68 +3035,98 @@ function buildTopicMonitorSection(topicName, msgType) {
   return wrap;
 }
 
-/** Render Selection details for a wire link: plain-English description, full QoS table, interface fields, and monitor. */
+/** Render Inspector details for a wire link with sub-tabs (`Overview`, `QoS`, `Schema`, `Monitor`). */
 function renderWireDetail(link) {
   clearEl(detailEl);
   const singleTopic = (link.topics && link.topics.length === 1) ? link.topics[0] : link.topic;
   const titleText = singleTopic || `${link.publisher} → ${link.subscriber}`;
   const matchedTopic = lastRenderState.topics.find((t) => t.name === singleTopic);
 
-  detailEl.appendChild(el('strong', { text: titleText }));
-  detailEl.appendChild(el('div', { className: 'item-sub' }, [el('code', { text: link.type || 'unknown' })]));
+  const compatPill = link.compatibility === 'error'
+    ? el('span', { className: 'pill error', text: 'QoS incompatible' })
+    : (link.compatibility === 'warning'
+      ? el('span', { className: 'pill warn', text: 'QoS warning' })
+      : el('span', { className: 'pill ok', text: 'QoS compatible' }));
 
-  detailEl.appendChild(buildDescriptionCard(describeTopicSummary(
+  detailEl.appendChild(el('div', { className: 'detail-header' }, [
+    el('div', { className: 'detail-header-row' }, [
+      el('h3', { className: 'detail-title', text: titleText }),
+      compatPill,
+    ]),
+    el('div', { className: 'item-sub' }, [el('code', { text: link.type || 'unknown' })]),
+  ]));
+
+  const isSingle = !link.topics || link.topics.length === 1;
+  const tabDefs = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'qos', label: 'QoS' },
+    ...(isSingle && link.type && link.type !== 'unknown' ? [{ id: 'schema', label: 'Schema' }] : []),
+    ...(isSingle ? [{ id: 'monitor', label: 'Monitor' }] : []),
+  ];
+  const subTabs = buildSubTabBar(tabDefs, wireSubTab, (nextId) => { wireSubTab = nextId; });
+  detailEl.appendChild(subTabs.bar);
+
+  const overviewPane = subTabs.paneMap.get('overview');
+  const qosPane = subTabs.paneMap.get('qos');
+  detailEl.appendChild(overviewPane);
+  detailEl.appendChild(qosPane);
+
+  overviewPane.appendChild(buildDescriptionCard(describeTopicSummary(
     titleText,
     link.type,
     matchedTopic ? (matchedTopic.publishers || []) : [{ qos: link.pub_qos || {} }],
     matchedTopic ? (matchedTopic.subscribers || []) : [{ qos: link.sub_qos || {} }],
     link,
   )));
-
   const routeBox = el('div', { className: 'item-row', style: 'margin-top: 8px' }, [
     el('div', { text: `${link.publisher} → ${link.subscriber}` }),
   ]);
   if (link.topics && link.topics.length > 1) {
     routeBox.appendChild(el('div', { className: 'item-sub', text: `Aggregated Topics (${link.topics.length}): ${link.topics.join(', ')}` }));
   }
-  detailEl.appendChild(routeBox);
-
-  if (link.compatibility === 'error') {
-    detailEl.appendChild(el('div', {
-      className: 'alert-box error',
-      text: `Silent wire (QoS incompatible): ${link.reason || 'QoS mismatch'}`,
-    }));
-  } else if (link.compatibility === 'warning') {
-    detailEl.appendChild(el('div', {
-      className: 'alert-box',
-      text: `QoS warning: ${link.reason || 'Potential QoS compatibility warning'}`,
-    }));
-  } else {
-    detailEl.appendChild(el('div', { style: 'margin-top: 8px' }, [
-      el('span', { className: 'pill ok', text: 'QoS compatible' }),
-    ]));
-  }
-
-  if (link.pub_qos || link.sub_qos) {
-    detailEl.appendChild(el('div', { className: 'sec-head', text: 'QoS Comparison (ros2 topic info -v)' }));
-    detailEl.appendChild(buildQosTable(link.pub_qos, link.sub_qos));
-  }
-
-  if (!link.topics || link.topics.length === 1) {
-    if (link.type && link.type !== 'unknown') {
-      detailEl.appendChild(el('div', { className: 'sec-head', text: 'Message Schema (ros2 interface show)' }));
-      detailEl.appendChild(buildInterfaceSchemaBox(link.type, true));
-    }
-    detailEl.appendChild(buildTopicMonitorSection(singleTopic, link.type));
-    detailEl.appendChild(buildCliReferenceSection([
+  overviewPane.appendChild(routeBox);
+  if (isSingle) {
+    overviewPane.appendChild(buildCliReferenceSection([
       `ros2 topic info -v ${singleTopic}`,
       ...(link.type && link.type !== 'unknown' ? [`ros2 interface show ${link.type}`] : []),
       `ros2 topic echo ${singleTopic}`,
     ]));
   }
+
+  if (link.compatibility === 'error') {
+    qosPane.appendChild(el('div', {
+      className: 'alert-box error',
+      style: 'margin-top: 0',
+      text: `Silent wire (QoS incompatible): ${link.reason || 'QoS mismatch'}`,
+    }));
+  } else if (link.compatibility === 'warning') {
+    qosPane.appendChild(el('div', {
+      className: 'alert-box',
+      style: 'margin-top: 0',
+      text: `QoS warning: ${link.reason || 'Potential QoS compatibility warning'}`,
+    }));
+  }
+  if (link.pub_qos || link.sub_qos) {
+    qosPane.appendChild(el('div', { className: 'sec-head', style: link.compatibility === 'ok' ? 'margin-top: 2px' : '', text: 'QoS Comparison (ros2 topic info -v)' }));
+    qosPane.appendChild(buildQosTable(link.pub_qos, link.sub_qos));
+  } else {
+    qosPane.appendChild(el('p', { className: 'muted-note', text: 'No QoS profile metadata available.' }));
+  }
+
+  if (isSingle && link.type && link.type !== 'unknown') {
+    const schemaPane = subTabs.paneMap.get('schema');
+    detailEl.appendChild(schemaPane);
+    schemaPane.appendChild(el('div', { className: 'sec-head', style: 'margin-top: 2px', text: 'Message Schema (ros2 interface show)' }));
+    schemaPane.appendChild(buildInterfaceSchemaBox(link.type, true));
+  }
+  if (isSingle) {
+    const monitorPane = subTabs.paneMap.get('monitor');
+    detailEl.appendChild(monitorPane);
+    monitorPane.appendChild(buildTopicMonitorSection(singleTopic, link.type));
+  }
 }
 
-/** Render Selection details for a single topic: description, Publishers/Subscribers QoS, schema, and live monitor. */
+/** Render Inspector details for a single topic with sub-tabs (`Overview`, `QoS`, `Schema`, `Monitor`). */
 function renderTopicDetail(topicName) {
   clearEl(detailEl);
   const topic = lastRenderState.topics.find((item) => item.name === topicName);
@@ -2895,14 +3137,44 @@ function renderTopicDetail(topicName) {
   const pubs = topic.publishers || [];
   const subs = topic.subscribers || [];
 
-  detailEl.appendChild(el('strong', { text: topic.name }));
-  detailEl.appendChild(el('div', { className: 'item-sub' }, [el('code', { text: topic.type || 'unknown' })]));
-  detailEl.appendChild(buildDescriptionCard(describeTopicSummary(topic.name, topic.type, pubs, subs, null)));
+  const statusPill = (!pubs.length || !subs.length)
+    ? el('span', { className: 'pill warn', text: 'Leaf topic' })
+    : el('span', { className: 'pill ok', text: `${pubs.length} pub · ${subs.length} sub` });
 
-  const addEndList = (title, list) => {
-    detailEl.appendChild(el('div', { className: 'sec-head', text: `${title} (${list.length})` }));
+  detailEl.appendChild(el('div', { className: 'detail-header' }, [
+    el('div', { className: 'detail-header-row' }, [
+      el('h3', { className: 'detail-title', text: topic.name }),
+      statusPill,
+    ]),
+    el('div', { className: 'item-sub' }, [el('code', { text: topic.type || 'unknown' })]),
+  ]));
+
+  const tabDefs = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'qos', label: 'QoS', count: pubs.length + subs.length },
+    ...(topic.type && topic.type !== 'unknown' ? [{ id: 'schema', label: 'Schema' }] : []),
+    { id: 'monitor', label: 'Monitor' },
+  ];
+  const subTabs = buildSubTabBar(tabDefs, wireSubTab, (nextId) => { wireSubTab = nextId; });
+  detailEl.appendChild(subTabs.bar);
+
+  const overviewPane = subTabs.paneMap.get('overview');
+  const qosPane = subTabs.paneMap.get('qos');
+  const monitorPane = subTabs.paneMap.get('monitor');
+  detailEl.appendChild(overviewPane);
+  detailEl.appendChild(qosPane);
+
+  overviewPane.appendChild(buildDescriptionCard(describeTopicSummary(topic.name, topic.type, pubs, subs, null)));
+  overviewPane.appendChild(buildCliReferenceSection([
+    `ros2 topic info -v ${topic.name}`,
+    ...(topic.type && topic.type !== 'unknown' ? [`ros2 interface show ${topic.type}`] : []),
+    `ros2 topic hz ${topic.name}`,
+  ]));
+
+  const addEndList = (title, list, top) => {
+    qosPane.appendChild(el('div', { className: 'sec-head', style: top ? 'margin-top: 2px' : '', text: `${title} (${list.length})` }));
     if (!list.length) {
-      detailEl.appendChild(el('div', { className: 'muted-note', text: 'none' }));
+      qosPane.appendChild(el('div', { className: 'muted-note', text: 'none' }));
       return;
     }
     const wrap = el('div', { className: 'item-list' });
@@ -2918,26 +3190,191 @@ function renderTopicDetail(topicName) {
       });
       wrap.appendChild(row);
     });
-    detailEl.appendChild(wrap);
+    qosPane.appendChild(wrap);
   };
-
-  addEndList('Publishers', pubs);
-  addEndList('Subscribers', subs);
+  addEndList('Publishers', pubs, true);
+  addEndList('Subscribers', subs, false);
 
   if (topic.type && topic.type !== 'unknown') {
-    detailEl.appendChild(el('div', { className: 'sec-head', text: 'Message Schema (ros2 interface show)' }));
-    detailEl.appendChild(buildInterfaceSchemaBox(topic.type, true));
+    const schemaPane = subTabs.paneMap.get('schema');
+    detailEl.appendChild(schemaPane);
+    schemaPane.appendChild(el('div', { className: 'sec-head', style: 'margin-top: 2px', text: 'Message Schema (ros2 interface show)' }));
+    schemaPane.appendChild(buildInterfaceSchemaBox(topic.type, true));
   }
-
-  detailEl.appendChild(buildTopicMonitorSection(topic.name, topic.type));
-  detailEl.appendChild(buildCliReferenceSection([
-    `ros2 topic info -v ${topic.name}`,
-    ...(topic.type && topic.type !== 'unknown' ? [`ros2 interface show ${topic.type}`] : []),
-    `ros2 topic hz ${topic.name}`,
-  ]));
+  detailEl.appendChild(monitorPane);
+  monitorPane.appendChild(buildTopicMonitorSection(topic.name, topic.type));
 }
 
-/** Update header/tab diagnostic badges and render the Health tab issue list with jump links. */
+/** Split a ROS full name into its parent namespace group label (e.g. `/sensors/lidar_driver` -> `/sensors`). */
+function explorerGroupOf(fullName) {
+  const clean = String(fullName || '/').replace(/\/+$/, '') || '/';
+  const idx = clean.lastIndexOf('/');
+  if (idx <= 0) return '/';
+  return clean.slice(0, idx);
+}
+
+/** Collect Explorer category arrays from the currently visible graph state. */
+function collectExplorerData() {
+  const nodes = lastRenderState.ids.map((id) => {
+    const info = lastRenderState.nodeMap.get(id) || {};
+    const pCount = (paramCache.get(id)?.parameters || []).length;
+    const pubs = lastRenderState.topics.filter((t) => (t.publishers || []).some((ep) => nodeOf(ep) === id)).length;
+    const subs = lastRenderState.topics.filter((t) => (t.subscribers || []).some((ep) => nodeOf(ep) === id)).length;
+    const logCounts = nodeLogCounts.get(id) || { warn: 0, error: 0 };
+    return { id, info, pubs, subs, pCount, logCounts };
+  });
+  const topics = lastRenderState.topics.map((t) => {
+    const pubs = (t.publishers || []).length;
+    const subs = (t.subscribers || []).length;
+    const hasErr = (graph.diagnostics || []).some((d) => d.target === t.name && d.level === 'error');
+    const hasWarn = (graph.diagnostics || []).some((d) => d.target === t.name && d.level !== 'error');
+    return { topic: t, pubs, subs, hasErr, hasWarn };
+  });
+  const services = [];
+  const actions = [];
+  lastRenderState.ids.forEach((id) => {
+    const info = lastRenderState.nodeMap.get(id);
+    if (!info) return;
+    (info.services || []).filter((s) => !s.system).forEach((s) => services.push({ nodeId: id, srv: s }));
+    (info.actions || []).forEach((a) => actions.push({ nodeId: id, act: a }));
+  });
+  return { nodes, topics, services, actions };
+}
+
+/** Keep Explorer category chip counts synced even when another rail menu is open. */
+function updateExplorerCounts() {
+  if (!expCountNodesEl) return;
+  const data = collectExplorerData();
+  expCountNodesEl.textContent = String(data.nodes.length);
+  expCountTopicsEl.textContent = String(data.topics.length);
+  expCountServicesEl.textContent = String(data.services.length);
+  expCountActionsEl.textContent = String(data.actions.length);
+}
+
+/** Render the namespace-grouped Explorer directory across Nodes, Topics, Services, and Actions. */
+function renderExplorer() {
+  if (!explorerListEl) return;
+  const data = collectExplorerData();
+  if (expCountNodesEl) expCountNodesEl.textContent = String(data.nodes.length);
+  if (expCountTopicsEl) expCountTopicsEl.textContent = String(data.topics.length);
+  if (expCountServicesEl) expCountServicesEl.textContent = String(data.services.length);
+  if (expCountActionsEl) expCountActionsEl.textContent = String(data.actions.length);
+
+  explorerFilterBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.explorerCat === explorerCategory);
+  });
+
+  const query = explorerSearchEl ? explorerSearchEl.value.trim().toLowerCase() : '';
+  const groups = new Map();
+  const addGroupItem = (group, itemEl) => {
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(itemEl);
+  };
+
+  if (explorerCategory === 'nodes') {
+    data.nodes.forEach(({ id, pubs, subs, pCount, logCounts }) => {
+      if (query && !id.toLowerCase().includes(query)) return;
+      const badge = logCounts.error > 0
+        ? el('span', { className: 'pill error', text: `${logCounts.error} err` })
+        : (logCounts.warn > 0 ? el('span', { className: 'pill warn', text: `${logCounts.warn} warn` }) : null);
+      const subParts = [`${pubs} pub · ${subs} sub`];
+      if (pCount) subParts.push(`${pCount} params`);
+      const btn = el('button', {
+        type: 'button',
+        className: 'explorer-item',
+        onClick: () => { selectNode(id); centerOnNode(id); },
+      }, [
+        el('span', { className: 'explorer-item-main' }, [
+          el('span', { className: 'explorer-item-name', text: id }),
+          el('span', { className: 'explorer-item-sub', text: subParts.join(' · ') }),
+        ]),
+        badge,
+      ]);
+      addGroupItem(explorerGroupOf(id), btn);
+    });
+  } else if (explorerCategory === 'topics') {
+    data.topics.forEach(({ topic, pubs, subs, hasErr, hasWarn }) => {
+      const hay = `${topic.name} ${topic.type || ''}`.toLowerCase();
+      if (query && !hay.includes(query)) return;
+      const pill = hasErr
+        ? el('span', { className: 'pill error', text: 'QoS err' })
+        : (hasWarn ? el('span', { className: 'pill warn', text: 'QoS warn' })
+          : ((!pubs || !subs) ? el('span', { className: 'pill', text: 'leaf' }) : null));
+      const btn = el('button', {
+        type: 'button',
+        className: 'explorer-item',
+        onClick: () => selectTopic(topic.name),
+      }, [
+        el('span', { className: 'explorer-item-main' }, [
+          el('span', { className: 'explorer-item-name', text: topic.name }),
+          el('span', { className: 'explorer-item-sub', text: `${shortType(topic.type)} · ${pubs} pub / ${subs} sub` }),
+        ]),
+        pill,
+      ]);
+      addGroupItem(explorerGroupOf(topic.name), btn);
+    });
+  } else if (explorerCategory === 'services') {
+    data.services.forEach(({ nodeId, srv }) => {
+      const hay = `${srv.name} ${srv.type || ''} ${nodeId}`.toLowerCase();
+      if (query && !hay.includes(query)) return;
+      const btn = el('button', {
+        type: 'button',
+        className: 'explorer-item',
+        onClick: () => {
+          nodeSubTab = 'services';
+          selectNode(nodeId);
+          centerOnNode(nodeId);
+        },
+      }, [
+        el('span', { className: 'explorer-item-main' }, [
+          el('span', { className: 'explorer-item-name', text: srv.name }),
+          el('span', { className: 'explorer-item-sub', text: `${shortType(srv.type)} · ${nodeId}` }),
+        ]),
+      ]);
+      addGroupItem(explorerGroupOf(nodeId), btn);
+    });
+  } else if (explorerCategory === 'actions') {
+    data.actions.forEach(({ nodeId, act }) => {
+      const hay = `${act.name} ${act.type || ''} ${nodeId}`.toLowerCase();
+      if (query && !hay.includes(query)) return;
+      const btn = el('button', {
+        type: 'button',
+        className: 'explorer-item',
+        onClick: () => {
+          nodeSubTab = 'services';
+          selectNode(nodeId);
+          centerOnNode(nodeId);
+        },
+      }, [
+        el('span', { className: 'explorer-item-main' }, [
+          el('span', { className: 'explorer-item-name', text: act.name }),
+          el('span', { className: 'explorer-item-sub', text: `${act.role} · ${shortType(act.type)} · ${nodeId}` }),
+        ]),
+      ]);
+      addGroupItem(explorerGroupOf(nodeId), btn);
+    });
+  }
+
+  clearEl(explorerListEl);
+  if (!groups.size) {
+    explorerListEl.appendChild(el('p', { className: 'muted-note', text: query ? `No matching ${explorerCategory}.` : `No active ${explorerCategory} in view.` }));
+    return;
+  }
+
+  Array.from(groups.keys()).sort().forEach((groupName) => {
+    const items = groups.get(groupName);
+    const box = el('div', { className: 'explorer-group' }, [
+      el('div', { className: 'explorer-group-head' }, [
+        el('span', { text: groupName }),
+        el('span', { text: String(items.length) }),
+      ]),
+      ...items,
+    ]);
+    explorerListEl.appendChild(box);
+  });
+}
+
+/** Update header/rail diagnostic badges, render KPI summary cards, and show filtered Health diagnostics. */
 function renderHealthPanel() {
   const diags = graph.diagnostics || [];
   const errCount = diags.filter((d) => d.level === 'error').length;
@@ -2948,73 +3385,162 @@ function renderHealthPanel() {
     diagPill.classList.toggle('has-error', errCount > 0);
     diagPill.textContent = errCount > 0 ? `${errCount} err · ${warnCount} warn` : `${warnCount} warn`;
     healthBadgeEl.hidden = false;
-    healthBadgeEl.className = `tab-badge ${errCount > 0 ? 'error' : 'warn'}`;
+    healthBadgeEl.className = `tab-badge rail-badge ${errCount > 0 ? 'error' : 'warn'}`;
     healthBadgeEl.textContent = String(diags.length);
   } else {
     diagPill.hidden = true;
     healthBadgeEl.hidden = true;
   }
 
-  clearEl(healthListEl);
-  if (!diags.length) {
-    healthListEl.appendChild(el('p', { className: 'muted-note', text: 'No QoS mismatches or duplicate node warnings detected.' }));
-    return;
+  if (healthSummaryEl) {
+    clearEl(healthSummaryEl);
+    const nodesCount = (graph.nodes || []).length;
+    const linksCount = (graph.links || []).length;
+    healthSummaryEl.appendChild(el('div', { className: `kpi-card${errCount > 0 ? ' error' : ' ok'}` }, [
+      el('span', { className: 'kpi-val', text: String(errCount) }),
+      el('span', { className: 'kpi-label', text: 'Errors' }),
+    ]));
+    healthSummaryEl.appendChild(el('div', { className: `kpi-card${warnCount > 0 ? ' warn' : ' ok'}` }, [
+      el('span', { className: 'kpi-val', text: String(warnCount) }),
+      el('span', { className: 'kpi-label', text: 'Warnings' }),
+    ]));
+    healthSummaryEl.appendChild(el('div', { className: 'kpi-card' }, [
+      el('span', { className: 'kpi-val', text: String(nodesCount) }),
+      el('span', { className: 'kpi-label', text: 'Nodes' }),
+    ]));
+    healthSummaryEl.appendChild(el('div', { className: 'kpi-card' }, [
+      el('span', { className: 'kpi-val', text: String(linksCount) }),
+      el('span', { className: 'kpi-label', text: 'Links' }),
+    ]));
   }
 
-  const wrap = el('div', { className: 'item-list' });
-  diags.forEach((diag) => {
-    const row = el('div', { className: `alert-box ${diag.level === 'error' ? 'error' : ''}` }, [
-      el('div', { style: 'font-weight: 700', text: `${diag.kind} · ${diag.target}` }),
-      el('div', { text: diag.message }),
-    ]);
-    row.style.cursor = 'pointer';
-    row.addEventListener('click', () => {
-      if (diag.kind === 'duplicate_node' && lastRenderState.nodeMap.has(diag.target)) {
-        selectNode(diag.target);
-        centerOnNode(diag.target);
-      } else if (lastRenderState.topics.some((t) => t.name === diag.target)) {
-        selectTopic(diag.target);
-      }
-    });
-    wrap.appendChild(row);
+  healthFilterBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.healthFilter === healthFilter);
   });
-  healthListEl.appendChild(wrap);
-}
 
-/** Render filtered `/rosout` logs in the Console tab (up to 120 newest entries). */
-function renderLogs() {
-  const minLevel = Number(logLevelEl.value || 0);
-  const nodeOnly = logNodeOnlyEl.checked && selected && selected.kind === 'node' ? selected.id : '';
-
-  const filtered = logs.filter((entry) => {
-    if (minLevel && Number(entry.level || 0) < minLevel) return false;
-    if (nodeOnly && entry.name !== nodeOnly) return false;
+  const filtered = diags.filter((diag) => {
+    if (healthFilter === 'error') return diag.level === 'error';
+    if (healthFilter === 'warning') return diag.level !== 'error';
+    if (healthFilter === 'qos') return String(diag.kind || '').includes('qos');
+    if (healthFilter === 'duplicate') return String(diag.kind || '').includes('duplicate');
     return true;
   });
 
-  const warnErrTotal = logs.filter((e) => Number(e.level || 0) >= 30).length;
-  logBadgeEl.hidden = warnErrTotal === 0;
-  logBadgeEl.textContent = String(warnErrTotal);
-  logBadgeEl.className = logs.some((e) => Number(e.level || 0) >= 40) ? 'tab-badge error' : 'tab-badge warn';
-
-  clearEl(logListEl);
+  clearEl(healthListEl);
+  if (!diags.length) {
+    healthListEl.appendChild(el('div', { className: 'health-ok-card', text: 'All clear — no QoS mismatches or duplicate node conflicts detected.' }));
+    return;
+  }
   if (!filtered.length) {
-    logListEl.appendChild(el('p', { className: 'muted-note', text: 'No matching /rosout logs yet.' }));
+    healthListEl.appendChild(el('p', { className: 'muted-note', text: 'No diagnostics match this filter.' }));
     return;
   }
 
-  const recent = filtered.slice(-120).reverse();
+  const renderGroup = (title, cls, items) => {
+    if (!items.length) return;
+    healthListEl.appendChild(el('div', { className: `health-group-head ${cls}`, text: `${title} (${items.length})` }));
+    const wrap = el('div', { className: 'item-list' });
+    items.forEach((diag) => {
+      const row = el('div', { className: `alert-box ${diag.level === 'error' ? 'error' : ''}` }, [
+        el('div', { style: 'font-weight: 700', text: `${diag.kind} · ${diag.target}` }),
+        el('div', { text: diag.message }),
+      ]);
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', () => {
+        if (diag.kind === 'duplicate_node' && lastRenderState.nodeMap.has(diag.target)) {
+          selectNode(diag.target);
+          centerOnNode(diag.target);
+        } else if (lastRenderState.topics.some((t) => t.name === diag.target)) {
+          wireSubTab = 'qos';
+          selectTopic(diag.target);
+        }
+      });
+      wrap.appendChild(row);
+    });
+    healthListEl.appendChild(wrap);
+  };
+
+  renderGroup('Errors', 'error', filtered.filter((d) => d.level === 'error'));
+  renderGroup('Warnings', 'warn', filtered.filter((d) => d.level !== 'error'));
+}
+
+/** Return the filtered `/rosout` log entries matching severity, node dropdown/checkbox, and search text. */
+function getFilteredLogs() {
+  const minLevel = logFilterLevel || Number(logLevelEl.value || 0);
+  const query = logSearchEl ? logSearchEl.value.trim().toLowerCase() : '';
+  const manualNode = logNodeFilterEl ? String(logNodeFilterEl.value || '') : '';
+  const followNode = logNodeOnlyEl.checked && selected && selected.kind === 'node' ? selected.id : '';
+  const nodeTarget = followNode || manualNode;
+
+  return logs.filter((entry) => {
+    if (minLevel && Number(entry.level || 0) < minLevel) return false;
+    if (nodeTarget && entry.name !== nodeTarget) return false;
+    if (query) {
+      const hay = `${entry.name || ''} ${entry.level_name || ''} ${entry.msg || ''}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+}
+
+/** Keep the Console node selector dropdown synced with nodes present in the log buffer. */
+function syncLogNodeFilterOptions() {
+  if (!logNodeFilterEl || typeof logNodeFilterEl.appendChild !== 'function') return;
+  const current = String(logNodeFilterEl.value || '');
+  const names = Array.from(new Set(logs.map((e) => e.name).filter(Boolean))).sort();
+  clearEl(logNodeFilterEl);
+  logNodeFilterEl.appendChild(el('option', { value: '', text: 'All nodes' }));
+  names.forEach((name) => {
+    logNodeFilterEl.appendChild(el('option', { value: name, text: name }));
+  });
+  logNodeFilterEl.value = names.includes(current) ? current : '';
+}
+
+/** Render filtered `/rosout` logs in the Console menu (up to 150 newest entries) with severity counts. */
+function renderLogs() {
+  const infoCount = logs.filter((e) => Number(e.level || 0) === 20).length;
+  const warnCount = logs.filter((e) => Number(e.level || 0) === 30).length;
+  const errCount = logs.filter((e) => Number(e.level || 0) >= 40).length;
+  const warnErrTotal = warnCount + errCount;
+
+  if (logCountAllEl) logCountAllEl.textContent = String(logs.length);
+  if (logCountInfoEl) logCountInfoEl.textContent = String(infoCount);
+  if (logCountWarnEl) logCountWarnEl.textContent = String(warnCount);
+  if (logCountErrEl) logCountErrEl.textContent = String(errCount);
+
+  logChipBtns.forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.logChip) === logFilterLevel);
+  });
+
+  logBadgeEl.hidden = warnErrTotal === 0;
+  logBadgeEl.textContent = String(warnErrTotal);
+  logBadgeEl.className = errCount > 0 ? 'tab-badge rail-badge error' : 'tab-badge rail-badge warn';
+
+  syncLogNodeFilterOptions();
+  const filtered = getFilteredLogs();
+
+  clearEl(logListEl);
+  if (!filtered.length) {
+    logListEl.appendChild(el('p', { className: 'muted-note', text: logs.length ? 'No logs match current filters.' : 'No /rosout logs received yet.' }));
+    return;
+  }
+
+  const recent = filtered.slice(-150).reverse();
   recent.forEach((entry) => {
+    const lvlName = entry.level_name || 'INFO';
     const ts = entry.stamp ? new Date(entry.stamp * 1000).toLocaleTimeString() : '';
     const card = el('div', {
-      className: `log-entry ${entry.level_name || 'INFO'}`,
+      className: `log-entry ${lvlName}`,
       title: entry.file ? `${entry.file}:${entry.line} (${entry.function})` : '',
     }, [
       el('div', { className: 'log-meta' }, [
-        el('span', { text: `${entry.level_name || 'INFO'} · ${entry.name || 'unknown'}` }),
+        el('span', {}, [
+          el('span', { className: `log-lvl-pill ${lvlName}`, text: lvlName }),
+          entry.name || 'unknown',
+        ]),
         el('span', { text: ts }),
       ]),
-      el('div', { text: entry.msg || '' }),
+      el('div', { className: 'log-msg', text: entry.msg || '' }),
     ]);
     logListEl.appendChild(card);
   });
@@ -3304,7 +3830,7 @@ sidebarResizer.addEventListener('pointerdown', (event) => {
 sidebarResizer.addEventListener('pointermove', (event) => {
   if (!resizeDrag || !sidebarResizer.hasPointerCapture(event.pointerId)) return;
   const delta = resizeDrag.startX - event.clientX;
-  sidebarWidth = Math.max(280, Math.min(680, Math.round(resizeDrag.startW + delta)));
+  sidebarWidth = Math.max(340, Math.min(720, Math.round(resizeDrag.startW + delta)));
   workspaceEl.style.setProperty('--sidebar-w', `${sidebarWidth}px`);
   drawMinimap();
 });
@@ -3323,9 +3849,9 @@ sidebarResizer.addEventListener('pointerup', (event) => {
 sidebarResizer.addEventListener('lostpointercapture', stopSidebarResize);
 sidebarResizer.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowLeft') {
-    sidebarWidth = Math.min(680, sidebarWidth + 20);
+    sidebarWidth = Math.min(720, sidebarWidth + 20);
   } else if (event.key === 'ArrowRight') {
-    sidebarWidth = Math.max(280, sidebarWidth - 20);
+    sidebarWidth = Math.max(340, sidebarWidth - 20);
   } else {
     return;
   }
@@ -3340,8 +3866,77 @@ document.addEventListener('click', (event) => {
   if (!event.target.closest('.search-wrap')) searchResults.hidden = true;
 });
 
-logLevelEl.addEventListener('change', renderLogs);
+logLevelEl.addEventListener('change', () => {
+  logFilterLevel = Number(logLevelEl.value || 0);
+  renderLogs();
+});
+logChipBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    logFilterLevel = Number(btn.dataset.logChip || 0);
+    logLevelEl.value = String(logFilterLevel);
+    renderLogs();
+  });
+});
+if (logSearchEl) logSearchEl.addEventListener('input', renderLogs);
+if (logNodeFilterEl) {
+  logNodeFilterEl.addEventListener('change', () => {
+    if (logNodeFilterEl.value) logNodeOnlyEl.checked = false;
+    renderLogs();
+  });
+}
+if (logExportBtn) {
+  logExportBtn.addEventListener('click', () => {
+    const visible = getFilteredLogs();
+    const text = visible.map((e) => {
+      const ts = e.stamp ? new Date(e.stamp * 1000).toISOString() : '';
+      return `${ts} [${e.level_name || 'INFO'}] ${e.name || 'unknown'}: ${e.msg || ''}`;
+    }).join('\n') + '\n';
+    downloadTextFile('mmr_rosout.log', text, 'text/plain;charset=utf-8');
+  });
+}
 logNodeOnlyEl.addEventListener('change', renderLogs);
+
+if (explorerSearchEl) explorerSearchEl.addEventListener('input', renderExplorer);
+explorerFilterBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    explorerCategory = btn.dataset.explorerCat || 'nodes';
+    renderExplorer();
+  });
+});
+
+healthFilterBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    healthFilter = btn.dataset.healthFilter || 'all';
+    renderHealthPanel();
+  });
+});
+if (healthCopyBtn) {
+  healthCopyBtn.addEventListener('click', () => {
+    const diags = graph.diagnostics || [];
+    const text = diags.length
+      ? diags.map((d) => `[${String(d.level || 'warn').toUpperCase()}] ${d.kind} · ${d.target}: ${d.message}`).join('\n')
+      : 'OK — no QoS mismatches or duplicate node warnings detected.';
+    if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        healthCopyBtn.textContent = 'Copied!';
+        setTimeout(() => { healthCopyBtn.textContent = 'Copy'; }, 1200);
+      }).catch(() => {});
+    }
+  });
+}
+
+if (toolFitBtn) toolFitBtn.addEventListener('click', fitView);
+if (toolLayoutBtn) toolLayoutBtn.addEventListener('click', () => autoLayoutBtn.click());
+if (toolMinimapBtn) toolMinimapBtn.addEventListener('click', () => toggleMapBtn.click());
+if (toolLegendBtn) toolLegendBtn.addEventListener('click', () => setLegendOpen(!legendOpen));
+if (toolResetLayoutBtn) {
+  toolResetLayoutBtn.addEventListener('click', () => {
+    positions.clear();
+    autoLayout();
+  });
+}
+if (emptyOpenExplorerBtn) emptyOpenExplorerBtn.addEventListener('click', () => switchTab('tab-explorer'));
+if (emptyOpenHealthBtn) emptyOpenHealthBtn.addEventListener('click', () => switchTab('tab-health'));
 logPauseBtn.addEventListener('click', () => {
   logPaused = !logPaused;
   logPauseBtn.setAttribute('aria-pressed', logPaused ? 'true' : 'false');

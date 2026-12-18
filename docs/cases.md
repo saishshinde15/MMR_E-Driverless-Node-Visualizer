@@ -20,7 +20,7 @@ When you edit a parameter in the **Selection** sidebar (checkbox, slider, or tex
 - Parameters declared with `read_only=True` stay locked in the UI; invalid values rejected by a node callback show the node's `reason` string.
 
 ### How to Persist Tuned Values When You Want to Keep Them
-Click **Export YAML** in the node's **Parameters** header to download `<node>_params.yaml` directly from the browser (containing the live applied values in RAM; unapplied drafts are excluded until you click **Set** / **Apply All**), or dump from the terminal:
+Click **Export YAML** in the node's **Parameters** header to download `<node>_params.yaml` directly from the browser (exports **all** live applied values in RAM, including `use_sim_time` and `qos_overrides.*` even when collapsed in the UI, matching `ros2 param dump`; unapplied drafts are excluded until you click **Set** / **Apply All**, and the status banner reports `incl. N system`). Note: if exporting from simulation where `use_sim_time: true`, double-check that value before loading the file on the real car. Or dump from the terminal:
 
 ```bash
 ros2 param dump /control/mpc_controller > mpc_params.yaml

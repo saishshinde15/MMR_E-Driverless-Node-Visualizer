@@ -323,20 +323,23 @@ function buildRos2ParamsYaml(nodeId, parameters) {
   return lines.join('\n');
 }
 
-/** Download current live node values as a ROS 2 YAML file and show download feedback. */
+/** Download all live node parameter values as a ROS 2 YAML file and show download feedback. */
 function exportNodeParamsYaml(nodeId, parameters, statusNode) {
   const filename = paramsYamlFilename(nodeId);
   const yamlText = buildRos2ParamsYaml(nodeId, parameters);
   downloadTextFile(filename, yamlText, 'text/yaml;charset=utf-8');
   if (statusNode) {
+    const exported = (parameters || []).filter((p) => p && p.type !== 'not_set' && p.value !== undefined && p.value !== null);
+    const sysCount = exported.filter((p) => p.name.startsWith('qos_overrides.') || p.name === 'use_sim_time').length;
+    const scopeNote = sysCount > 0 ? `${exported.length} params, incl. ${sysCount} system` : `${exported.length} params`;
     const pendingCount = getPendingParams(nodeId).length;
     statusNode.hidden = false;
     statusNode.className = pendingCount > 0
       ? 'param-status param-export-status pending'
       : 'param-status param-export-status ok';
     statusNode.textContent = pendingCount > 0
-      ? `Exported ${filename} with live values (${pendingCount} unapplied ${pendingCount === 1 ? 'draft' : 'drafts'} excluded — click Apply All first to include)`
-      : `Exported ${filename}`;
+      ? `Exported ${filename} (${scopeNote}; ${pendingCount} unapplied ${pendingCount === 1 ? 'draft' : 'drafts'} excluded — click Apply All first to include)`
+      : `Exported ${filename} (${scopeNote})`;
   }
   return yamlText;
 }
@@ -2904,9 +2907,9 @@ function renderNodeDetail(id) {
     type: 'button',
     className: 'btn-small',
     text: 'Export YAML',
-    title: 'Download current live node parameters as ROS 2 YAML',
-    disabled: pState.loading || Boolean(pState.error) || !shown.length,
-    onClick: () => exportNodeParamsYaml(id, shown, exportStatusEl),
+    title: 'Download all live node parameters as ROS 2 YAML (including system params)',
+    disabled: pState.loading || Boolean(pState.error) || !allParams.length,
+    onClick: () => exportNodeParamsYaml(id, allParams, exportStatusEl),
   });
   const refreshBtn = el('button', {
     type: 'button',

@@ -17,7 +17,7 @@
 2. **Dark Vertical Activity Rail (`Inspect`, `Explore`, `Console`, `Health`, `Tools`)**:
    - Keyboard-navigable `role="tablist"` (`aria-orientation="vertical"`, `ArrowUp`/`ArrowDown`/`Home`/`End`), inline SVG icons, WCAG left-border active indicator, and live notification badges (`inspect-badge` for pending param drafts, `log-badge`, `health-badge`, `tools-badge`).
 3. **Sub-Tabbed `Inspector` (No Vertical Scroll Wall)**:
-   - **Node view**: Pinned header (`Center` + `Logs` jump button) + `Overview` (clickable KPI tiles) · `Pub/Sub` · `Services` · `Params` (live pending draft count badge + existing `Set`, `Apply All`, `Discard`, and `Export YAML` workflow untouched).
+   - **Node view**: Pinned header (`Locate` + `Logs` jump button) + `Overview` (property table) · `Pub/Sub` · `Services` · `Params` (live pending draft count badge + existing `Set`, `Apply All`, `Discard`, and `Export YAML` workflow untouched).
    - **Wire / Topic view**: Compact header + compatibility pill + `Overview` · `QoS` · `Schema` · `Monitor`.
    - Inactive panes remain mounted via `hidden` so switching sub-tabs keeps input state/focus and stays compatible with `test/test_frontend_params.py`.
 4. **New `Explore` Directory & Upgraded `Health` / `Console` / `Tools`**:

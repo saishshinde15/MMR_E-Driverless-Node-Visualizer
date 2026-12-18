@@ -2719,7 +2719,8 @@ function renderNodeDetail(id) {
         el('button', {
           type: 'button',
           className: 'btn-small',
-          text: 'Center',
+          text: 'Locate',
+          title: 'Pan canvas to center this node',
           onClick: () => centerOnNode(id),
         }),
         el('button', {

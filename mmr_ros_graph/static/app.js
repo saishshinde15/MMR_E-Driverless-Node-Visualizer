@@ -171,6 +171,137 @@ function announce(text) {
   srStatus.textContent = text;
 }
 
+/** Trigger a browser download for generated text, SVG, or YAML files. */
+function downloadTextFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = el('a', { href: url, download: filename });
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** Build the default `<ns>_<node>_params.yaml` filename for a ROS 2 node ID. */
+function paramsYamlFilename(nodeId) {
+  const clean = String(nodeId || 'node').replace(/^\/+/, '').replace(/[^A-Za-z0-9_-]+/g, '_');
+  return `${clean || 'node'}_params.yaml`;
+}
+
+/** Quote a YAML mapping key when special characters or reserved literals could be misparsed. */
+function yamlQuoteKey(key) {
+  const text = String(key ?? '');
+  if (/^[A-Za-z_/][A-Za-z0-9_./-]*$/.test(text) && !/^(true|false|null|yes|no|on|off)$/i.test(text)) {
+    return text;
+  }
+  return JSON.stringify(text);
+}
+
+/** Format a finite double with a decimal point so ROS 2 YAML parsers load it as `double`, not `int`. */
+function yamlFormatDouble(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '0.0';
+  const text = String(num);
+  return (text.includes('.') || text.includes('e') || text.includes('E')) ? text : `${text}.0`;
+}
+
+/** Quote a string scalar safely for ROS 2 YAML (`'...'` single-quoted or JSON for control chars). */
+function yamlFormatString(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  if (/[\r\n\t\x00-\x1f]/.test(text)) return JSON.stringify(text);
+  return `'${text.replace(/'/g, "''")}'`;
+}
+
+/** Format a single scalar ROS 2 parameter value according to its declared ROS parameter type. */
+function yamlFormatScalar(typeName, value) {
+  if (typeName === 'bool') return value ? 'true' : 'false';
+  if (typeName === 'int') return String(Math.trunc(Number(value)));
+  if (typeName === 'double') return yamlFormatDouble(value);
+  return yamlFormatString(value);
+}
+
+/** Format a scalar or array ROS 2 parameter value into a valid YAML literal. */
+function yamlFormatValue(param) {
+  if (param.type && param.type.endsWith('_array')) {
+    const arr = Array.isArray(param.value) ? param.value : [];
+    const elemType = param.type === 'bool_array'
+      ? 'bool'
+      : (param.type === 'double_array' ? 'double' : (param.type === 'string_array' ? 'string' : 'int'));
+    return `[${arr.map((item) => yamlFormatScalar(elemType, item)).join(', ')}]`;
+  }
+  return yamlFormatScalar(param.type, param.value);
+}
+
+/** Serialize live node parameters into standard ROS 2 `node_id: { ros__parameters: ... }` YAML text. */
+function buildRos2ParamsYaml(nodeId, parameters) {
+  const targetNode = '/' + String(nodeId || '').replace(/^\/+/, '');
+  const filename = paramsYamlFilename(targetNode);
+  const root = {};
+
+  (parameters || []).forEach((param) => {
+    if (!param || param.type === 'not_set' || param.value === undefined || param.value === null) return;
+    const parts = String(param.name || '').split('.').filter(Boolean);
+    if (!parts.length) return;
+    let cursor = root;
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      const seg = parts[i];
+      if (!cursor[seg] || typeof cursor[seg] !== 'object' || cursor[seg].__leaf) {
+        cursor[seg] = {};
+      }
+      cursor = cursor[seg];
+    }
+    cursor[parts[parts.length - 1]] = { __leaf: true, param };
+  });
+
+  const lines = [
+    `# ROS 2 parameters for ${targetNode}`,
+    '# Exported from MMR ROS Graph (live node values in RAM)',
+    `# Load with: ros2 run <package> <executable> --ros-args --params-file ${filename}`,
+    `${yamlQuoteKey(targetNode)}:`,
+    '  ros__parameters:',
+  ];
+
+  const writeTree = (obj, indent) => {
+    const keys = Object.keys(obj).sort();
+    if (!keys.length && indent === 4) {
+      lines.push('    {}');
+      return;
+    }
+    const pad = ' '.repeat(indent);
+    keys.forEach((key) => {
+      const entry = obj[key];
+      if (entry && entry.__leaf) {
+        lines.push(`${pad}${yamlQuoteKey(key)}: ${yamlFormatValue(entry.param)}`);
+      } else if (entry && typeof entry === 'object') {
+        lines.push(`${pad}${yamlQuoteKey(key)}:`);
+        writeTree(entry, indent + 2);
+      }
+    });
+  };
+
+  writeTree(root, 4);
+  lines.push('');
+  return lines.join('\n');
+}
+
+/** Download current live node values as a ROS 2 YAML file and show download feedback. */
+function exportNodeParamsYaml(nodeId, parameters, statusNode) {
+  const filename = paramsYamlFilename(nodeId);
+  const yamlText = buildRos2ParamsYaml(nodeId, parameters);
+  downloadTextFile(filename, yamlText, 'text/yaml;charset=utf-8');
+  if (statusNode) {
+    const pendingCount = getPendingParams(nodeId).length;
+    statusNode.hidden = false;
+    statusNode.className = pendingCount > 0
+      ? 'param-status param-export-status pending'
+      : 'param-status param-export-status ok';
+    statusNode.textContent = pendingCount > 0
+      ? `Exported ${filename} with live values (${pendingCount} unapplied ${pendingCount === 1 ? 'draft' : 'drafts'} excluded — click Apply All first to include)`
+      : `Exported ${filename}`;
+  }
+  return yamlText;
+}
+
 /** Deterministically pick a readable arrow/wire palette index from a topic or link key. */
 function wireColorIndex(link) {
   const key = (link && (link.topic || link.id)) || '';
@@ -2531,6 +2662,20 @@ function renderNodeDetail(id) {
 
   // Parameters
   const pState = paramCache.get(id) || { loading: true, parameters: [], error: '', showSystem: false };
+  const allParams = pState.parameters || [];
+  const userParams = allParams.filter((p) => !p.name.startsWith('qos_overrides.') && p.name !== 'use_sim_time');
+  const sysParams = allParams.filter((p) => p.name.startsWith('qos_overrides.') || p.name === 'use_sim_time');
+  const shown = pState.showSystem ? allParams : (userParams.length ? userParams : allParams);
+
+  const exportStatusEl = el('div', { className: 'param-status param-export-status', hidden: true });
+  const exportYamlBtn = el('button', {
+    type: 'button',
+    className: 'btn-small',
+    text: 'Export YAML',
+    title: 'Download current live node parameters as ROS 2 YAML',
+    disabled: pState.loading || Boolean(pState.error) || !shown.length,
+    onClick: () => exportNodeParamsYaml(id, shown, exportStatusEl),
+  });
   const refreshBtn = el('button', {
     type: 'button',
     className: 'btn-small',
@@ -2538,21 +2683,17 @@ function renderNodeDetail(id) {
     onClick: () => fetchNodeParameters(id, true),
   });
   const paramHead = el('div', { className: 'sec-head' }, [
-    el('span', { text: `Parameters (${(pState.parameters || []).length})` }),
-    refreshBtn,
+    el('span', { text: `Parameters (${allParams.length})` }),
+    el('div', { className: 'sec-head-actions' }, [exportYamlBtn, refreshBtn]),
   ]);
   detailEl.appendChild(paramHead);
+  detailEl.appendChild(exportStatusEl);
 
   if (pState.error) {
     detailEl.appendChild(el('div', { className: 'alert-box error', text: pState.error }));
-  } else if (pState.loading && !(pState.parameters || []).length) {
+  } else if (pState.loading && !allParams.length) {
     detailEl.appendChild(el('div', { className: 'muted-note', text: 'Fetching node parameters...' }));
   } else {
-    const allParams = pState.parameters || [];
-    const userParams = allParams.filter((p) => !p.name.startsWith('qos_overrides.') && p.name !== 'use_sim_time');
-    const sysParams = allParams.filter((p) => p.name.startsWith('qos_overrides.') || p.name === 'use_sim_time');
-
-    const shown = pState.showSystem ? allParams : (userParams.length ? userParams : allParams);
     if (!shown.length) {
       detailEl.appendChild(el('div', { className: 'muted-note', text: 'No parameters declared.' }));
     } else {
@@ -3037,13 +3178,7 @@ function exportSvgDiagram() {
     svg.appendChild(text);
   });
 
-  const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
-  const url = URL.createObjectURL(blob);
-  const link = el('a', { href: url, download: 'mmr-ros-graph.svg' });
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+  downloadTextFile('mmr-ros-graph.svg', new XMLSerializer().serializeToString(svg), 'image/svg+xml');
 }
 
 // Canvas panning & wheel zoom

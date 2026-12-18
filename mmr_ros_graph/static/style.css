@@ -959,6 +959,18 @@ aside#inspector {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+}
+
+.sec-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.param-export-status {
+  margin-top: 0;
+  margin-bottom: 6px;
 }
 
 .item-list {
@@ -1039,14 +1051,15 @@ aside#inspector {
   cursor: pointer;
 }
 
-.btn-small:hover { background: #f1f5f9; }
+.btn-small:hover:not(:disabled) { background: #f1f5f9; }
+.btn-small:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-small[aria-pressed="true"] { background: #e6eff8; border-color: var(--accent); color: #0b4f8c; }
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
   color: #ffffff;
 }
-.btn-primary:hover { background: #1864ab; }
+.btn-primary:hover:not(:disabled) { background: #1864ab; }
 
 .param-card {
   padding: 8px;

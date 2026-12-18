@@ -76,16 +76,14 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
    git checkout dev && git pull origin dev
    git checkout -b feature/<feature-name>
    ```
-2. Document your feature and who prepared it in that **feature branch's** `README.md`.
+2. Document your feature and who prepared it in that **feature branch's** `README.md`, and add a dedicated per-feature document under `docs/features/<feature-name>.md`.
 3. Run tests (`python3 -m unittest -v` and `colcon test --packages-select mmr_ros_graph`) before opening a Pull Request into `dev`.
 4. Once integrated changes on `dev` are verified together, merge `dev` → `main` via Pull Request and tag the release.
 
-#### Integrated Changes on `dev`
-- **Manual Parameter Apply & Draft Preservation**: Parameter edits (including boolean checkboxes, sliders, and numeric/text inputs) stay local/pending until **`Set`** or **`Apply All (N)`** is clicked, with **`Discard`** support and draft preservation across live SSE refreshes.
-- **Visual Theme & Color Coding**: Uniform deep-slate node cards (`#1e293b`), soft-violet `/topic` pills, deterministic 6-color palette for healthy topic wires (one distinct hue per topic), textured publisher (`Out`) / subscriber (`In`) port pins, and hollow arrowheads for unconnected leaf stubs.
-- **Collapsible Legend (`L`)**: Bottom-left **Legend** card summarizing graph elements, directional pins, active wire hues, QoS warnings/mismatches, selected links, and leaf stubs.
-- **In-Browser Interface Schema Inspector (`/api/interface`)**: Inspect message, service, and action fields (`ros2 interface show` equivalent) plus expandable raw `.msg` / `.srv` / `.action` definitions directly in the **Selection** sidebar.
-- **Interactive Service Caller (`/api/service/call`)**: Expand any node service to inspect its request/response schema and invoke it live (quick `Send true`/`Send false` buttons for `SetBool`, one-click call for empty `Trigger` services, or JSON request editor).
+#### Integrated Changes on `dev` (Per-Feature Docs)
+- **Browser `Export YAML` Download** ([docs/features/export-params-yaml.md](docs/features/export-params-yaml.md)): Download applied live RAM parameters (`<ns>_<node>_params.yaml`) with ROS 2 `.0` double formatting and dotted-key nesting (`--ros-args --params-file`), excluding unapplied drafts with an on-screen warning.
+- **Manual Parameter Apply & Draft Preservation** ([docs/features/manual-parameter-apply.md](docs/features/manual-parameter-apply.md)): Parameter edits (including boolean checkboxes, sliders, and numeric/text inputs) stay local/pending in `paramDrafts` until **`Set`** or **`Apply All (N)`** is clicked, with **`Discard`** support and draft preservation across live SSE refreshes.
+- **Visual Theme, Legend, Schema Inspector & Service Caller** ([docs/features/ui-colors-and-inspector.md](docs/features/ui-colors-and-inspector.md)): Uniform deep-slate node cards (`#1e293b`), soft-violet `/topic` pills, 6-color topic wires, Out/In port pins, collapsible **`L` Legend**, `/api/interface` schema viewer, and interactive `/api/service/call` executor.
 
 #### Graph View Modes & Filters (`rqt_graph` parity)
 - **View Mode selector**:
@@ -117,11 +115,11 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
 ### Git Branching Workflow (Team Convention)
 - `main`: Production / car-ready code (`v1.1` tagged releases).
 - `dev`: Integration branch where verified features are merged via Pull Requests.
-- `feature/<feature-name>`: Branched off `dev` for each feature, documented in `README.md` with who prepared it, and merged back into `dev`.
+- `feature/<feature-name>`: Branched off `dev` for each feature, documented in that branch's `README.md` (with who prepared it) and in `docs/features/<feature-name>.md`, then merged back into `dev`.
 
 ### Important Operational Notes
 See [docs/cases.md](docs/cases.md) for detailed explanations of common ROS 2 behaviors and [docs/future.md](docs/future.md) for the remaining backlog and future roadmap:
-- **Parameters update RAM, not disk**: Editing parameters in the UI updates the running node immediately in memory via `SetParameters`, not `.yaml` or `.launch.py` files on disk. Use `ros2 param dump <node> > params.yaml` to save tuned values.
+- **Parameters update RAM, not disk (and what `Export YAML` downloads)**: Editing controls leaves changes pending until you click **`Set`** or **`Apply All`**, which updates only the running node's **RAM** via `<node>/set_parameters` (never tracked `.yaml` or `.launch.py` files on disk). Clicking **Export YAML** downloads a ROS 2 `--params-file` snapshot from live RAM: **Yes**, changed values are included if you applied them first (`Saved`); **No**, pending (`paramDrafts`) or `Rejected` edits are excluded with a warning until applied. Use **Export YAML** or `ros2 param dump <node> > params.yaml` to save tuned values.
 - **QoS `history: UNKNOWN / depth: 0`**: Normal Fast-DDS discovery behavior (DDS propagates `reliability`, `durability`, `liveliness`, `deadline`, and `lifespan`).
 - **Domain & stale CLI cache**: Ensure `ROS_DOMAIN_ID` / `ROS_LOCALHOST_ONLY` match your target robot/sim (`ROS_LOCALHOST_ONLY=1` by default on Mac VM). Run `ros2 daemon stop` if stale closed nodes linger in `ros2 node list`.
 
@@ -205,16 +203,14 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
    git checkout dev && git pull origin dev
    git checkout -b feature/<nome-feature>
    ```
-2. Documenta la feature e chi l'ha preparata nel `README.md` di quel **feature branch**.
+2. Documenta la feature e chi l'ha preparata nel `README.md` di quel **feature branch** e aggiungi un documento dedicato in `docs/features/<nome-feature>.md`.
 3. Esegui i test (`python3 -m unittest -v` e `colcon test --packages-select mmr_ros_graph`) prima di aprire una Pull Request verso `dev`.
 4. Quando le modifiche integrate su `dev` sono state verificate insieme, apri una Pull Request da `dev` verso `main` e pubblica il tag di release.
 
-#### Modifiche Integrate su `dev`
-- **Applicazione Manuale Parametri & Bozze Persistenti**: Le modifiche ai parametri (incluse checkbox booleane, slider e input numerici/testuali) restano in locale fino al clic su **`Set`** o **`Apply All (N)`**, con pulsante **`Discard`** e conservazione delle bozze durante gli aggiornamenti SSE.
-- **Tema Visivo & Codifica Colori**: Nodi uniformi color ardesia scuro (`#1e293b`), badge `/topic` viola tenue, palette deterministica a 6 colori per i collegamenti attivi (un colore distinto per topic), porte di ingresso (`In`) e uscita (`Out`) con icone dedicate e frecce vuote per i *leaf stub* non collegati.
-- **Legenda Richiudibile (`L`)**: Pannello **Legend** in basso a sinistra con il riepilogo di nodi, topic, porte, colori dei collegamenti, warning/errori QoS e *leaf stub*.
-- **Ispettore Schemi Interfacce (`/api/interface`)**: Visualizza nel pannello **Selection** i campi di messaggi, servizi e azioni (equivalente a `ros2 interface show`) e la definizione `.msg` / `.srv` / `.action`.
-- **Chiamata Servizi Interattiva (`/api/service/call`)**: Espandi qualsiasi servizio di un nodo per ispezionarne lo schema ed eseguirlo in tempo reale (`Send true`/`Send false` per `SetBool`, chiamata rapida per `Trigger` o editor JSON).
+#### Modifiche Integrate su `dev` (Documenti per Feature)
+- **Esportazione Browser `Export YAML`** ([docs/features/export-params-yaml.md](docs/features/export-params-yaml.md)): Scarica i parametri attivi in RAM (`<ns>_<node>_params.yaml`) con `.0` garantito sui `double` e chiavi con punti annidate, escludendo eventuali bozze non applicate con un avviso esplicito.
+- **Applicazione Manuale Parametri & Bozze Persistenti** ([docs/features/manual-parameter-apply.md](docs/features/manual-parameter-apply.md)): Le modifiche ai parametri (incluse checkbox booleane, slider e input numerici/testuali) restano in `paramDrafts` fino al clic su **`Set`** o **`Apply All (N)`**, con pulsante **`Discard`** e conservazione delle bozze durante gli aggiornamenti SSE.
+- **Tema Visivo, Legenda, Ispettore Schemi & Chiamata Servizi** ([docs/features/ui-colors-and-inspector.md](docs/features/ui-colors-and-inspector.md)): Nodi ardesia (`#1e293b`), badge `/topic` viola, 6 colori per topic, porte `In`/`Out`, legenda **`L`**, ispettore `/api/interface` e chiamata servizi `/api/service/call`.
 
 #### Modalità di Visualizzazione e Filtri (equivalenti a `rqt_graph`)
 - **Selettore `View`**:
@@ -246,11 +242,11 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
 ### Flusso Branch GitHub del Team
 - `main`: Codice pronto per la produzione e la vettura (release taggate come `v1.1`).
 - `dev`: Branch di integrazione su cui vengono unite le feature tramite Pull Request.
-- `feature/<nome-feature>`: Creato da `dev` per ogni nuova funzionalità, con documentazione e autore nel `README.md`, poi unito in `dev`.
+- `feature/<nome-feature>`: Creato da `dev` per ogni nuova funzionalità, documentato nel `README.md` del branch (con l'autore) e in `docs/features/<nome-feature>.md`, poi unito in `dev`.
 
 ### Note Operative Importanti
 Consulta [docs/cases.md](docs/cases.md) per i dettagli sui comportamenti più comuni di ROS 2 e [docs/future.md](docs/future.md) per gli sviluppi futuri e gli elementi rimanenti:
-- **I parametri modificati restano in RAM, non su disco**: Le modifiche dalla UI aggiornano subito il nodo in memoria tramite `SetParameters` (non riscrivono file `.yaml` o `.launch.py`). Per salvare i parametri tarati su file:
+- **I parametri modificati restano in RAM, non su disco (e cosa scarica `Export YAML`)**: Le modifiche restano in sospeso fino al clic su **`Set`** o **`Apply All`**, aggiornando solo la **RAM** del nodo via `<node>/set_parameters` (non file `.yaml` o `.launch.py` su disco). Cliccando **Export YAML** scarichi i parametri correnti in RAM: **Sì**, i nuovi valori compaiono se li hai prima applicati (`Saved`); **No**, bozze non applicate (`paramDrafts`) o modifiche rifiutate (`Rejected`) restano escluse finché non vengono applicate. Per salvare i parametri: usa **Export YAML** oppure:
   ```bash
   ros2 param dump /nome_nodo > params.yaml
   ```

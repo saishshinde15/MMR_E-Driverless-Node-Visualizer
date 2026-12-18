@@ -1747,11 +1747,11 @@ function render() {
 }
 
 const MAIN_PANEL_META = {
-  'tab-selection': { panel: 'panel-selection', title: 'Inspector', subtitle: 'Node, wire, or topic details' },
-  'tab-explorer': { panel: 'panel-explorer', title: 'Explorer', subtitle: 'Browse graph by namespace' },
-  'tab-console': { panel: 'panel-console', title: 'Console', subtitle: 'Live /rosout log stream' },
-  'tab-health': { panel: 'panel-health', title: 'Health', subtitle: 'QoS & duplicate diagnostics' },
-  'tab-tools': { panel: 'panel-tools', title: 'Tools', subtitle: 'Filters, exports & shortcuts' },
+  'tab-selection': { panel: 'panel-selection', title: 'Inspector', subtitle: '' },
+  'tab-explorer': { panel: 'panel-explorer', title: 'Explorer', subtitle: 'By namespace' },
+  'tab-console': { panel: 'panel-console', title: 'Console', subtitle: '/rosout' },
+  'tab-health': { panel: 'panel-health', title: 'Health', subtitle: 'Diagnostics' },
+  'tab-tools': { panel: 'panel-tools', title: 'Tools', subtitle: 'Filters & layout' },
 };
 
 /** Activate one sidebar menu (`Inspect`, `Explore`, `Console`, `Health`, or `Tools`) and sync ARIA state. */
@@ -2767,30 +2767,53 @@ function renderNodeDetail(id) {
 
   // Overview pane
   overviewPane.appendChild(buildDescriptionCard(describeNodeSummary(id, nodeInfo, outgoing, incoming, lastRenderState.links)));
-  overviewPane.appendChild(el('div', { className: 'kpi-grid compact' }, [
-    el('button', { type: 'button', className: 'kpi-card', onClick: () => subTabs.activate('pubsub', false) }, [
-      el('span', { className: 'kpi-val', text: `${outgoing.length} / ${incoming.length}` }),
-      el('span', { className: 'kpi-label', text: 'Pub / Sub Topics' }),
-    ]),
-    el('button', { type: 'button', className: 'kpi-card', onClick: () => subTabs.activate('services', false) }, [
-      el('span', { className: 'kpi-val', text: String(userServices.length + actions.length) }),
-      el('span', { className: 'kpi-label', text: 'Services / Actions' }),
-    ]),
-    el('button', { type: 'button', className: `kpi-card${initialPending > 0 ? ' warn' : ''}`, onClick: () => subTabs.activate('params', false) }, [
-      el('span', { className: 'kpi-val', text: pState.loading && !allParams.length ? '…' : String(allParams.length) }),
-      el('span', { className: 'kpi-label', text: initialPending > 0 ? `Params (${initialPending} pending)` : 'Parameters' }),
-    ]),
-    el('button', {
-      type: 'button',
-      className: `kpi-card${(nodeLogCounts.get(id)?.error || 0) > 0 ? ' error' : ((nodeLogCounts.get(id)?.warn || 0) > 0 ? ' warn' : '')}`,
-      onClick: () => {
-        logNodeOnlyEl.checked = true;
-        if (logNodeFilterEl) logNodeFilterEl.value = '';
-        switchTab('tab-console');
-      },
-    }, [
-      el('span', { className: 'kpi-val', text: `${nodeLogCounts.get(id)?.error || 0} / ${nodeLogCounts.get(id)?.warn || 0}` }),
-      el('span', { className: 'kpi-label', text: 'Log Err / Warn' }),
+  const nsLabel = explorerGroupOf(id);
+  const logErr = nodeLogCounts.get(id)?.error || 0;
+  const logWarn = nodeLogCounts.get(id)?.warn || 0;
+  overviewPane.appendChild(el('table', { className: 'prop-table' }, [
+    el('tbody', {}, [
+      el('tr', {}, [
+        el('td', { className: 'prop-key', text: 'Namespace' }),
+        el('td', { className: 'prop-val', text: nsLabel }),
+      ]),
+      el('tr', {}, [
+        el('td', { className: 'prop-key', text: 'Pub / Sub topics' }),
+        el('td', { className: 'prop-val' }, [
+          el('button', { type: 'button', className: 'prop-link', text: `${outgoing.length} / ${incoming.length}`, onClick: () => subTabs.activate('pubsub', false) }),
+        ]),
+      ]),
+      el('tr', {}, [
+        el('td', { className: 'prop-key', text: 'Services / Actions' }),
+        el('td', { className: 'prop-val' }, [
+          el('button', { type: 'button', className: 'prop-link', text: `${userServices.length} / ${actions.length}`, onClick: () => subTabs.activate('services', false) }),
+        ]),
+      ]),
+      el('tr', {}, [
+        el('td', { className: 'prop-key', text: 'Parameters' }),
+        el('td', { className: 'prop-val' }, [
+          el('button', {
+            type: 'button',
+            className: `prop-link${initialPending > 0 ? ' warn' : ''}`,
+            text: pState.loading && !allParams.length ? 'loading...' : (initialPending > 0 ? `${allParams.length} (${initialPending} pending)` : String(allParams.length)),
+            onClick: () => subTabs.activate('params', false),
+          }),
+        ]),
+      ]),
+      el('tr', {}, [
+        el('td', { className: 'prop-key', text: 'Log err / warn' }),
+        el('td', { className: 'prop-val' }, [
+          el('button', {
+            type: 'button',
+            className: `prop-link${logErr > 0 ? ' error' : (logWarn > 0 ? ' warn' : '')}`,
+            text: `${logErr} / ${logWarn}`,
+            onClick: () => {
+              logNodeOnlyEl.checked = true;
+              if (logNodeFilterEl) logNodeFilterEl.value = '';
+              switchTab('tab-console');
+            },
+          }),
+        ]),
+      ]),
     ]),
   ]));
   overviewPane.appendChild(buildCliReferenceSection([
@@ -2934,14 +2957,14 @@ function renderNodeDetail(id) {
         const hiddenCount = pending.filter(({ param }) => !shownNames.has(param.name)).length;
         batchBar.classList.toggle('has-pending', count > 0);
         if (busy) {
-          batchSummary.textContent = 'Applying parameter updates...';
+          batchSummary.textContent = 'Applying...';
           applyAllBtn.textContent = 'Applying...';
         } else if (count > 0) {
-          const suffix = hiddenCount > 0 ? ` (${hiddenCount} in system params)` : '';
-          batchSummary.textContent = `${count} unapplied ${count === 1 ? 'change' : 'changes'}${suffix}`;
+          const suffix = hiddenCount > 0 ? ` (${hiddenCount} sys)` : '';
+          batchSummary.textContent = `${count} pending${suffix}`;
           applyAllBtn.textContent = `Apply All (${count})`;
         } else {
-          batchSummary.textContent = 'Edits stay pending until Set or Apply All';
+          batchSummary.textContent = 'Manual apply';
           applyAllBtn.textContent = 'Apply All';
         }
         applyAllBtn.disabled = busy || count === 0;
@@ -3274,9 +3297,9 @@ function renderExplorer() {
   if (explorerCategory === 'nodes') {
     data.nodes.forEach(({ id, pubs, subs, pCount, logCounts }) => {
       if (query && !id.toLowerCase().includes(query)) return;
-      const badge = logCounts.error > 0
-        ? el('span', { className: 'pill error', text: `${logCounts.error} err` })
-        : (logCounts.warn > 0 ? el('span', { className: 'pill warn', text: `${logCounts.warn} warn` }) : null);
+      const dot = logCounts.error > 0
+        ? el('span', { className: 'status-dot error', title: `${logCounts.error} log errors` })
+        : (logCounts.warn > 0 ? el('span', { className: 'status-dot warn', title: `${logCounts.warn} log warnings` }) : null);
       const subParts = [`${pubs} pub · ${subs} sub`];
       if (pCount) subParts.push(`${pCount} params`);
       const btn = el('button', {
@@ -3288,7 +3311,7 @@ function renderExplorer() {
           el('span', { className: 'explorer-item-name', text: id }),
           el('span', { className: 'explorer-item-sub', text: subParts.join(' · ') }),
         ]),
-        badge,
+        dot,
       ]);
       addGroupItem(explorerGroupOf(id), btn);
     });
@@ -3296,10 +3319,10 @@ function renderExplorer() {
     data.topics.forEach(({ topic, pubs, subs, hasErr, hasWarn }) => {
       const hay = `${topic.name} ${topic.type || ''}`.toLowerCase();
       if (query && !hay.includes(query)) return;
-      const pill = hasErr
-        ? el('span', { className: 'pill error', text: 'QoS err' })
-        : (hasWarn ? el('span', { className: 'pill warn', text: 'QoS warn' })
-          : ((!pubs || !subs) ? el('span', { className: 'pill', text: 'leaf' }) : null));
+      const indicator = hasErr
+        ? el('span', { className: 'status-dot error', title: 'QoS incompatible' })
+        : (hasWarn ? el('span', { className: 'status-dot warn', title: 'QoS warning' })
+          : ((!pubs || !subs) ? el('span', { className: 'explorer-item-sub', text: 'leaf' }) : null));
       const btn = el('button', {
         type: 'button',
         className: 'explorer-item',
@@ -3309,7 +3332,7 @@ function renderExplorer() {
           el('span', { className: 'explorer-item-name', text: topic.name }),
           el('span', { className: 'explorer-item-sub', text: `${shortType(topic.type)} · ${pubs} pub / ${subs} sub` }),
         ]),
-        pill,
+        indicator,
       ]);
       addGroupItem(explorerGroupOf(topic.name), btn);
     });
@@ -3357,20 +3380,19 @@ function renderExplorer() {
 
   clearEl(explorerListEl);
   if (!groups.size) {
-    explorerListEl.appendChild(el('p', { className: 'muted-note', text: query ? `No matching ${explorerCategory}.` : `No active ${explorerCategory} in view.` }));
+    explorerListEl.appendChild(el('div', { className: 'health-empty' }, [
+      el('p', { className: 'muted-note', text: query ? `No matching ${explorerCategory}.` : `No active ${explorerCategory}.` }),
+    ]));
     return;
   }
 
   Array.from(groups.keys()).sort().forEach((groupName) => {
     const items = groups.get(groupName);
-    const box = el('div', { className: 'explorer-group' }, [
-      el('div', { className: 'explorer-group-head' }, [
-        el('span', { text: groupName }),
-        el('span', { text: String(items.length) }),
-      ]),
-      ...items,
-    ]);
-    explorerListEl.appendChild(box);
+    explorerListEl.appendChild(el('div', { className: 'explorer-group-head' }, [
+      el('span', { text: groupName }),
+      el('span', { text: String(items.length) }),
+    ]));
+    items.forEach((item) => explorerListEl.appendChild(item));
   });
 }
 
@@ -3396,21 +3418,23 @@ function renderHealthPanel() {
     clearEl(healthSummaryEl);
     const nodesCount = (graph.nodes || []).length;
     const linksCount = (graph.links || []).length;
-    healthSummaryEl.appendChild(el('div', { className: `kpi-card${errCount > 0 ? ' error' : ' ok'}` }, [
-      el('span', { className: 'kpi-val', text: String(errCount) }),
-      el('span', { className: 'kpi-label', text: 'Errors' }),
+    healthSummaryEl.appendChild(el('span', { className: 'status-metric' }, [
+      el('span', { className: `status-dot ${errCount > 0 ? 'error' : 'ok'}` }),
+      el('strong', { text: String(errCount) }),
+      errCount === 1 ? 'error' : 'errors',
     ]));
-    healthSummaryEl.appendChild(el('div', { className: `kpi-card${warnCount > 0 ? ' warn' : ' ok'}` }, [
-      el('span', { className: 'kpi-val', text: String(warnCount) }),
-      el('span', { className: 'kpi-label', text: 'Warnings' }),
+    healthSummaryEl.appendChild(el('span', { className: 'status-metric' }, [
+      el('span', { className: `status-dot ${warnCount > 0 ? 'warn' : 'ok'}` }),
+      el('strong', { text: String(warnCount) }),
+      warnCount === 1 ? 'warning' : 'warnings',
     ]));
-    healthSummaryEl.appendChild(el('div', { className: 'kpi-card' }, [
-      el('span', { className: 'kpi-val', text: String(nodesCount) }),
-      el('span', { className: 'kpi-label', text: 'Nodes' }),
+    healthSummaryEl.appendChild(el('span', { className: 'status-metric' }, [
+      el('strong', { text: String(nodesCount) }),
+      'nodes',
     ]));
-    healthSummaryEl.appendChild(el('div', { className: 'kpi-card' }, [
-      el('span', { className: 'kpi-val', text: String(linksCount) }),
-      el('span', { className: 'kpi-label', text: 'Links' }),
+    healthSummaryEl.appendChild(el('span', { className: 'status-metric' }, [
+      el('strong', { text: String(linksCount) }),
+      'links',
     ]));
   }
 
@@ -3428,36 +3452,44 @@ function renderHealthPanel() {
 
   clearEl(healthListEl);
   if (!diags.length) {
-    healthListEl.appendChild(el('div', { className: 'health-ok-card', text: 'All clear — no QoS mismatches or duplicate node conflicts detected.' }));
+    healthListEl.appendChild(el('div', { className: 'health-ok-row' }, [
+      el('span', { className: 'status-dot ok' }),
+      '0 issues',
+    ]));
     return;
   }
   if (!filtered.length) {
-    healthListEl.appendChild(el('p', { className: 'muted-note', text: 'No diagnostics match this filter.' }));
+    healthListEl.appendChild(el('div', { className: 'health-empty' }, [
+      el('p', { className: 'muted-note', text: 'No matching diagnostics.' }),
+    ]));
     return;
   }
 
   const renderGroup = (title, cls, items) => {
     if (!items.length) return;
     healthListEl.appendChild(el('div', { className: `health-group-head ${cls}`, text: `${title} (${items.length})` }));
-    const wrap = el('div', { className: 'item-list' });
     items.forEach((diag) => {
-      const row = el('div', { className: `alert-box ${diag.level === 'error' ? 'error' : ''}` }, [
-        el('div', { style: 'font-weight: 700', text: `${diag.kind} · ${diag.target}` }),
-        el('div', { text: diag.message }),
+      const row = el('button', {
+        type: 'button',
+        className: 'health-row',
+        onClick: () => {
+          if (diag.kind === 'duplicate_node' && lastRenderState.nodeMap.has(diag.target)) {
+            selectNode(diag.target);
+            centerOnNode(diag.target);
+          } else if (lastRenderState.topics.some((t) => t.name === diag.target)) {
+            wireSubTab = 'qos';
+            selectTopic(diag.target);
+          }
+        },
+      }, [
+        el('span', { className: 'health-row-top' }, [
+          el('span', { className: `status-dot ${diag.level === 'error' ? 'error' : 'warn'}` }),
+          `${diag.kind} · ${diag.target}`,
+        ]),
+        el('span', { className: 'health-row-msg', text: diag.message }),
       ]);
-      row.style.cursor = 'pointer';
-      row.addEventListener('click', () => {
-        if (diag.kind === 'duplicate_node' && lastRenderState.nodeMap.has(diag.target)) {
-          selectNode(diag.target);
-          centerOnNode(diag.target);
-        } else if (lastRenderState.topics.some((t) => t.name === diag.target)) {
-          wireSubTab = 'qos';
-          selectTopic(diag.target);
-        }
-      });
-      wrap.appendChild(row);
+      healthListEl.appendChild(row);
     });
-    healthListEl.appendChild(wrap);
   };
 
   renderGroup('Errors', 'error', filtered.filter((d) => d.level === 'error'));
@@ -3521,7 +3553,9 @@ function renderLogs() {
 
   clearEl(logListEl);
   if (!filtered.length) {
-    logListEl.appendChild(el('p', { className: 'muted-note', text: logs.length ? 'No logs match current filters.' : 'No /rosout logs received yet.' }));
+    logListEl.appendChild(el('div', { className: 'health-empty' }, [
+      el('p', { className: 'muted-note', text: logs.length ? 'No matching logs.' : 'No logs yet.' }),
+    ]));
     return;
   }
 
@@ -3535,7 +3569,7 @@ function renderLogs() {
     }, [
       el('div', { className: 'log-meta' }, [
         el('span', {}, [
-          el('span', { className: `log-lvl-pill ${lvlName}`, text: lvlName }),
+          el('span', { className: `log-lvl-tag ${lvlName}`, text: lvlName }),
           entry.name || 'unknown',
         ]),
         el('span', { text: ts }),

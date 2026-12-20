@@ -81,7 +81,8 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
 4. Once integrated changes on `dev` are verified together, merge `dev` → `main` via Pull Request and tag the release.
 
 #### Integrated Changes on `dev` (Per-Feature Docs)
-- **Browser `Export YAML` Download** ([docs/features/export-params-yaml.md](docs/features/export-params-yaml.md)): Download applied live RAM parameters (`<ns>_<node>_params.yaml`) with ROS 2 `.0` double formatting and dotted-key nesting (`--ros-args --params-file`), excluding unapplied drafts with an on-screen warning.
+- **Cockpit Panel & Activity Rail (Option A)** ([docs/features/panel-activity-rail.md](docs/features/panel-activity-rail.md)): Vertical `54px` dark activity rail (`Inspect`, `Explore`, `Console`, `Health`, `Tools`), sub-tabbed `Inspector` (with `Locate` button, aligned empty state + live `GRAPH` summary), flat neutral styling, upgraded `Health` / `Console`, and consolidated `Tools` menu.
+- **Browser `Export YAML` Download** ([docs/features/export-params-yaml.md](docs/features/export-params-yaml.md)): Download **all** live RAM parameters (`<ns>_<node>_params.yaml`, including `use_sim_time` / `qos_overrides.*` even when collapsed) with ROS 2 `.0` double formatting and dotted-key nesting (`--ros-args --params-file`), excluding unapplied drafts with an on-screen warning.
 - **Manual Parameter Apply & Draft Preservation** ([docs/features/manual-parameter-apply.md](docs/features/manual-parameter-apply.md)): Parameter edits (including boolean checkboxes, sliders, and numeric/text inputs) stay local/pending in `paramDrafts` until **`Set`** or **`Apply All (N)`** is clicked, with **`Discard`** support and draft preservation across live SSE refreshes.
 - **Visual Theme, Legend, Schema Inspector & Service Caller** ([docs/features/ui-colors-and-inspector.md](docs/features/ui-colors-and-inspector.md)): Uniform deep-slate node cards (`#1e293b`), soft-violet `/topic` pills, 6-color topic wires, Out/In port pins, collapsible **`L` Legend**, `/api/interface` schema viewer, and interactive `/api/service/call` executor.
 
@@ -95,7 +96,7 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
 #### Node-RED-Style Canvas & Shortcuts
 - **Drag & Snap**: Drag any node card (or namespace group header) freely; positions persist in browser `localStorage`. Hold `Shift` while dragging to snap to the 24px grid, or move a focused node with arrow keys.
 - **Pan & Zoom**: Scroll wheel to zoom around cursor, drag empty canvas background to pan, or use the bottom-right toolbar (`−`, `100%`, `+`, `Fit`, `Layout` topological auto-arrange, `Map`).
-- **Slide-in & Resizable Sidebar**: Click **Panel** (header), `»` (sidebar), `◀ Panel` (when collapsed), or press `Ctrl+Space` to slide the sidebar in/out. Drag the left border divider (`280px`–`680px`) to resize.
+- **Slide-in & Resizable Sidebar**: Click **Panel** (header), `×` (sidebar), `◀ Panel` (when collapsed), or press `Ctrl+Space` to slide the sidebar in/out. Drag the left border divider (`340px`–`720px`) to resize.
 - **Shortcuts**:
   - `Ctrl+F` or `/`: Search nodes, topics, services, and actions
   - `Ctrl+Space`: Toggle inspector sidebar
@@ -103,14 +104,16 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
   - `M`: Toggle minimap
   - `L`: Toggle visual legend
   - `+` / `-` / `0`: Zoom in / out / reset 100%
-- **Hover Lineage & Export**: Hover over any node or wire to highlight connected paths; export the current graph via **JSON** or **SVG** in the header.
+- **Hover Lineage & Export**: Hover over any node or wire to highlight connected paths; export the current graph via **Export JSON** or **Export SVG** inside **Tools**.
 
-#### Inspector Tabs
-1. **Selection**:
-   - **Node view**: Plain-English description card, publishes/subscribes with QoS badges (`reliability`, `durability`, `liveliness`, `deadline`), interactive services (**Inspect / Call**) and clients, reconstructed actions, duplicate-node warnings, and a live **Parameters** editor (`rcl_interfaces/srv/*`).
-   - **Wire / Topic view**: Plain-English message/QoS explanation card, Publisher vs. subscriber QoS comparison table, `ok` / `warning` / `error` status, **Interface Schema** viewer, and **Monitor Live (Hz / Echo)** for real-time frequency, `KB/s`, and JSON message previews.
-2. **Console**: Live `/rosout` log stream with severity filter (`ALL`, `INFO+`, `WARN+`, `ERROR+`), selected-node filter, pause, and clear.
-3. **Health**: Actionable list of QoS mismatches, QoS warnings, and duplicate node name conflicts.
+#### Workspace Panel Menus (Activity Rail)
+1. **Inspect**:
+   - **Node view** (`Overview` / `Pub/Sub` / `Services` / `Params`): Flat property table + **`Locate`** / **`Logs`** buttons, Pub/Sub with QoS details, interactive services (**Inspect / Call**) & actions, live **Parameters** editor (`Set` / `Apply All` / `Discard` / `Export YAML`), and collapsible equivalent ROS 2 CLI commands in `Overview`.
+   - **Wire / Topic view** (`Overview` / `QoS` / `Schema` / `Monitor`): Summary, QoS comparison table, **Interface Schema** viewer, and **Monitor Live (Hz / Echo)**.
+2. **Explore**: Searchable directory of `Nodes`, `Topics`, `Services`, and `Actions` grouped by namespace.
+3. **Console**: Live `/rosout` log stream with severity tabs (`All`, `Info`, `Warn`, `Error`), text search, node dropdown (`Follow selected node`), `Pause`, `Export` (`mmr_rosout.log`), and `Clear`.
+4. **Health**: Status strip (`errors`, `warnings`, `nodes`, `links`), category filters (`All`, `Errors`, `Warn`, `QoS`, `Dupes`), jump-to-target rows, and **Copy**.
+5. **Tools**: Display filters (`system`, `hide leaf`, `hide dead`, `group ns`), **Export JSON / SVG**, canvas actions (`Fit view`, `Auto layout`, `Minimap`, `Legend`, `Reset positions`), and keyboard shortcuts.
 
 ### Git Branching Workflow (Team Convention)
 - `main`: Production / car-ready code (`v1.1` tagged releases).
@@ -119,7 +122,22 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
 
 ### Important Operational Notes
 See [docs/cases.md](docs/cases.md) for detailed explanations of common ROS 2 behaviors and [docs/future.md](docs/future.md) for the remaining backlog and future roadmap:
-- **Parameters update RAM, not disk (and what `Export YAML` downloads)**: Editing controls leaves changes pending until you click **`Set`** or **`Apply All`**, which updates only the running node's **RAM** via `<node>/set_parameters` (never tracked `.yaml` or `.launch.py` files on disk). Clicking **Export YAML** downloads a ROS 2 `--params-file` snapshot from live RAM: **Yes**, changed values are included if you applied them first (`Saved`); **No**, pending (`paramDrafts`) or `Rejected` edits are excluded with a warning until applied. Use **Export YAML** or `ros2 param dump <node> > params.yaml` to save tuned values.
+#### Saving & Reusing Parameter Changes (RAM vs. YAML)
+Here is the full flow once you change and save parameters:
+
+1. **You click `Set` or `Apply All` (`Saved`):**
+   - The running node updates in **RAM right away** — if the node reads the parameter dynamically (like `publish_rate_hz` in `mmr_race_sim`), it reacts immediately while running.
+   - If you **restart the node right now**, those changes are **lost** (back to startup defaults).
+2. **To keep them permanently, click `Export YAML`:**
+   - Your browser downloads `<ns>_<node>_params.yaml` containing all applied live RAM values (including system params like `use_sim_time`).
+3. **Reuse that YAML next time you run the node:**
+   - **Directly via CLI:**
+     ```bash
+     ros2 run <package> <executable> --ros-args --params-file <ns>_<node>_params.yaml
+     ```
+   - **Or in your repo/launch file:** Copy the values into your tracked config `.yaml` (or pass `parameters=['path/to/file.yaml']` in your `Node(...)` launch entry) and commit it to Git. *(Double-check `use_sim_time` first if moving a YAML exported from simulation onto the real car.)*
+
+- **Also note (unapplied drafts):** **Yes**, changed values are included in the downloaded YAML if you applied them first (`Saved`); **No**, pending (`paramDrafts`) or `Rejected` edits are excluded with a warning until applied.
 - **QoS `history: UNKNOWN / depth: 0`**: Normal Fast-DDS discovery behavior (DDS propagates `reliability`, `durability`, `liveliness`, `deadline`, and `lifespan`).
 - **Domain & stale CLI cache**: Ensure `ROS_DOMAIN_ID` / `ROS_LOCALHOST_ONLY` match your target robot/sim (`ROS_LOCALHOST_ONLY=1` by default on Mac VM). Run `ros2 daemon stop` if stale closed nodes linger in `ros2 node list`.
 
@@ -208,7 +226,8 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
 4. Quando le modifiche integrate su `dev` sono state verificate insieme, apri una Pull Request da `dev` verso `main` e pubblica il tag di release.
 
 #### Modifiche Integrate su `dev` (Documenti per Feature)
-- **Esportazione Browser `Export YAML`** ([docs/features/export-params-yaml.md](docs/features/export-params-yaml.md)): Scarica i parametri attivi in RAM (`<ns>_<node>_params.yaml`) con `.0` garantito sui `double` e chiavi con punti annidate, escludendo eventuali bozze non applicate con un avviso esplicito.
+- **Pannello Cockpit & Activity Rail (Opzione A)** ([docs/features/panel-activity-rail.md](docs/features/panel-activity-rail.md)): Activity rail verticale da `54px` (`Inspect`, `Explore`, `Console`, `Health`, `Tools`), `Inspector` con sotto-schede (pulsante `Locate`, stato vuoto allineato con riepilogo live `GRAPH`), stile piatto neutrale, `Health`/`Console` potenziati e menu `Tools`.
+- **Esportazione Browser `Export YAML`** ([docs/features/export-params-yaml.md](docs/features/export-params-yaml.md)): Scarica **tutti** i parametri attivi in RAM (`<ns>_<node>_params.yaml`, inclusi `use_sim_time` / `qos_overrides.*` anche se nascosti nella UI) con `.0` garantito sui `double` e chiavi con punti annidate, escludendo eventuali bozze non applicate con un avviso esplicito.
 - **Applicazione Manuale Parametri & Bozze Persistenti** ([docs/features/manual-parameter-apply.md](docs/features/manual-parameter-apply.md)): Le modifiche ai parametri (incluse checkbox booleane, slider e input numerici/testuali) restano in `paramDrafts` fino al clic su **`Set`** o **`Apply All (N)`**, con pulsante **`Discard`** e conservazione delle bozze durante gli aggiornamenti SSE.
 - **Tema Visivo, Legenda, Ispettore Schemi & Chiamata Servizi** ([docs/features/ui-colors-and-inspector.md](docs/features/ui-colors-and-inspector.md)): Nodi ardesia (`#1e293b`), badge `/topic` viola, 6 colori per topic, porte `In`/`Out`, legenda **`L`**, ispettore `/api/interface` e chiamata servizi `/api/service/call`.
 
@@ -222,7 +241,7 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
 #### Canvas Stile Node-RED e Scorciatoie
 - **Trascinamento & Griglia**: Trascina liberamente qualsiasi nodo o intestazione di gruppo namespace (le posizioni vengono salvate in `localStorage`). Tieni premuto `Shift` mentre trascini per agganciare alla griglia da 24px, oppure sposta il nodo selezionato con le frecce della tastiera.
 - **Pan & Zoom**: Usa la rotellina per lo zoom centrato sul cursore, trascina lo sfondo per spostarti (pan) oppure usa la barra in basso a destra (`−`, `100%`, `+`, `Fit`, `Layout` topologico automatico, `Map`).
-- **Sidebar Scorrevole e Ridimensionabile**: Clicca **Panel** (in alto), `»` (sulla sidebar), `◀ Panel` (quando nascosta) oppure premi `Ctrl+Spazio` per aprire/chiudere il pannello laterale. Trascina il bordo sinistro (`280px`–`680px`) per ridimensionarlo.
+- **Sidebar Scorrevole e Ridimensionabile**: Clicca **Panel** (in alto), `×` (sulla sidebar), `◀ Panel` (quando nascosta) oppure premi `Ctrl+Spazio` per aprire/chiudere il pannello laterale. Trascina il bordo sinistro (`340px`–`720px`) per ridimensionarlo.
 - **Scorciatoie da Tastiera**:
   - `Ctrl+F` oppure `/`: Cerca nodi, topic, servizi e azioni
   - `Ctrl+Spazio`: Apri/chiudi pannello laterale
@@ -230,14 +249,16 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
   - `M`: Mostra/nascondi minimappa
   - `L`: Mostra/nascondi legenda visiva
   - `+` / `-` / `0`: Zoom avanti / indietro / reset 100%
-- **Evidenziazione & Esportazione**: Passa il mouse sopra un nodo o un collegamento per evidenziare i percorsi collegati; esporta il grafo con **JSON** o **SVG** dalla barra superiore.
+- **Evidenziazione & Esportazione**: Passa il mouse sopra un nodo o un collegamento per evidenziare i percorsi collegati; esporta il grafo con **JSON snapshot** o **SVG diagram** dentro **Tools**.
 
-#### Schede del Pannello Laterale
-1. **Selection**:
-   - **Dettaglio Nodo**: Scheda descrittiva, topic pubblicati/sottoscritti con badge QoS (`reliability`, `durability`, `liveliness`, `deadline`), servizi interattivi (**Inspect / Call**), client, azioni ricostruite, avvisi per nodi duplicati ed editor live dei **Parametri** (`rcl_interfaces/srv/*`).
-   - **Dettaglio Wire / Topic**: Scheda esplicativa di messaggio e QoS, tabella comparativa QoS tra publisher e subscriber, stato `ok` / `warning` / `error`, schema dell'interfaccia e pulsante **Monitor Live (Hz / Echo)** per frequenza in Hz, banda in KB/s e anteprima JSON.
-2. **Console**: Flusso live di `/rosout` con filtro di gravità (`ALL`, `INFO+`, `WARN+`, `ERROR+`), filtro per nodo selezionato, pausa e pulizia.
-3. **Health**: Riepilogo cliccabile di incompatibilità QoS, warning QoS e nodi con nomi duplicati.
+#### Menu del Pannello Laterale (Activity Rail)
+1. **Inspect**:
+   - **Dettaglio Nodo** (`Overview` / `Pub/Sub` / `Services` / `Params`): Tabella proprietà + pulsanti **`Locate`** / **`Logs`**, Pub/Sub con dettagli QoS, servizi interattivi (**Inspect / Call**) e azioni, editor live **Parametri** (`Set` / `Apply All` / `Discard` / `Export YAML`) e comandi CLI equivalenti in `Overview`.
+   - **Dettaglio Wire / Topic** (`Overview` / `QoS` / `Schema` / `Monitor`): Riepilogo, confronto QoS, schema interfaccia e **Monitor Live (Hz / Echo)**.
+2. **Explore**: Elenco ricercabile di `Nodes`, `Topics`, `Services` e `Actions` raggruppati per namespace.
+3. **Console**: Flusso `/rosout` con schede di severità (`All`, `Info`, `Warn`, `Error`), ricerca testo, menu nodi (`Follow selected node`), `Pause`, `Export` (`mmr_rosout.log`) e `Clear`.
+4. **Health**: Barra stato (`errors`, `warnings`, `nodes`, `links`), filtri per categoria, righe cliccabili verso nodo/topic e **Copy**.
+5. **Tools**: Filtri del grafo (`system`, `hide leaf`, `hide dead`, `group ns`), **Export JSON / SVG**, azioni canvas (`Fit view`, `Auto layout`, `Minimap`, `Legend`, `Reset positions`) e scorciatoie da tastiera.
 
 ### Flusso Branch GitHub del Team
 - `main`: Codice pronto per la produzione e la vettura (release taggate come `v1.1`).
@@ -246,10 +267,22 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
 
 ### Note Operative Importanti
 Consulta [docs/cases.md](docs/cases.md) per i dettagli sui comportamenti più comuni di ROS 2 e [docs/future.md](docs/future.md) per gli sviluppi futuri e gli elementi rimanenti:
-- **I parametri modificati restano in RAM, non su disco (e cosa scarica `Export YAML`)**: Le modifiche restano in sospeso fino al clic su **`Set`** o **`Apply All`**, aggiornando solo la **RAM** del nodo via `<node>/set_parameters` (non file `.yaml` o `.launch.py` su disco). Cliccando **Export YAML** scarichi i parametri correnti in RAM: **Sì**, i nuovi valori compaiono se li hai prima applicati (`Saved`); **No**, bozze non applicate (`paramDrafts`) o modifiche rifiutate (`Rejected`) restano escluse finché non vengono applicate. Per salvare i parametri: usa **Export YAML** oppure:
-  ```bash
-  ros2 param dump /nome_nodo > params.yaml
-  ```
+#### Salvare e Riutilizzare i Parametri (RAM vs. YAML)
+Ecco il flusso completo quando modifichi e salvi i parametri:
+
+1. **Clicchi `Set` o `Apply All` (`Saved`):**
+   - Il nodo in esecuzione si aggiorna subito in **RAM** — se legge il parametro dinamicamente (come `publish_rate_hz` in `mmr_race_sim`), reagisce immediatamente mentre gira.
+   - Se **riavvii il nodo subito**, le modifiche vengono **perse** (torna ai valori di avvio).
+2. **Per mantenerle in modo permanente, clicca `Export YAML`:**
+   - Il browser scarica `<ns>_<node>_params.yaml` con tutti i valori live applicati in RAM (inclusi i parametri di sistema come `use_sim_time`).
+3. **Riutilizza quel file YAML al prossimo avvio del nodo:**
+   - **Da CLI:**
+     ```bash
+     ros2 run <package> <executable> --ros-args --params-file <ns>_<node>_params.yaml
+     ```
+   - **Nel repository / launch file:** Copia i valori nel `.yaml` tracciato (oppure passa `parameters=['path/to/file.yaml']` nel nodo del launch file) e committalo su Git. *(Controlla sempre `use_sim_time` prima di usare uno YAML esportato dalla simulazione sulla vettura reale.)*
+
+- **Nota bozze non applicate:** **Sì**, i nuovi valori compaiono nello YAML scaricato se li hai prima applicati (`Saved`); **No**, bozze (`paramDrafts`) o modifiche rifiutate (`Rejected`) restano escluse finché non vengono applicate.
 - **Campi `history: UNKNOWN / depth: 0`**: Comportamento normale della discovery DDS in ROS 2 Humble (Fast-DDS propaga `reliability`, `durability`, `liveliness`, `deadline` e `lifespan`).
 - **Dominio ROS e cache CLI**: Verifica che `ROS_DOMAIN_ID` e `ROS_LOCALHOST_ONLY` corrispondano al veicolo/simulazione (`ROS_LOCALHOST_ONLY=1` di default nella VM Mac). Se `ros2 node list` mostra ancora nodi già chiusi, esegui `ros2 daemon stop`.
 

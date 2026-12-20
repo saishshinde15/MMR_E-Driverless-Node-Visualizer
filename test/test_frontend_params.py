@@ -233,6 +233,15 @@ const mockParams = [
     integer_range: null,
     floating_point_range: null,
   },
+  {
+    name: 'use_sim_time',
+    type: 'bool',
+    value: false,
+    read_only: false,
+    description: '',
+    integer_range: null,
+    floating_point_range: null,
+  },
 ];
 
 function mockFetch(url, options) {
@@ -427,7 +436,9 @@ function findAll(root, pred) {
   assert.ok(yaml.includes('    publish_rate_hz: 5.0\n'), 'Export YAML uses live value (5.0), not unapplied draft');
   assert.ok(yaml.includes('    pid:\n      kp: 2.0\n'), 'Dotted parameter nests and integer-valued double includes .0');
   assert.ok(yaml.includes('    weights: [1.0, 2.5]\n'), 'Double array preserves .0 on integer elements');
+  assert.ok(yaml.includes('    use_sim_time: false\n'), 'System params are exported even when collapsed in the UI');
   const exportStatus = findAll(detail, (n) => n.classList.contains('param-export-status'))[0];
+  assert.ok(exportStatus.textContent.includes('incl. 1 system'), 'Export status notes included system params');
   assert.ok(exportStatus.textContent.includes('unapplied draft excluded'), 'Export status warns when drafts are excluded');
 
   console.log('FRONTEND_PARAM_TESTS_OK');

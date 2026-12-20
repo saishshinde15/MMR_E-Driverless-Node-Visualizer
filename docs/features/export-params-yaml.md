@@ -27,7 +27,8 @@
 - **ROS 2 YAML Parser Type Fidelity**:
   - `yamlFormatDouble` enforces `.0` on whole-number `double` and `double_array` entries (`5` → `5.0`, `[1, 2.5]` → `[1.0, 2.5]`) so `rcl_yaml_param_parser` never misreads them as integers and fails startup with `InvalidParameterTypeException`.
   - `yamlFormatString` single-quotes strings (`'true'`, escaping `'` as `''`) or uses JSON escaping for control characters; `yamlQuoteKey` protects reserved YAML keys.
-- **`exportNodeParamsYaml(nodeId, parameters, statusNode)`**: Downloads the generated file via `downloadTextFile` (`paramsYamlFilename`) and checks `getPendingParams(nodeId).length` to display the `.param-export-status` banner warning whenever unapplied drafts were excluded.
+- **`exportNodeParamsYaml(nodeId, parameters, statusNode)`**: Always exports **`allParams`** (matching `ros2 param dump`, including `use_sim_time` and `qos_overrides.*` even when collapsed in the UI) so toggling the UI never silently drops live values. Downloads via `downloadTextFile` (`paramsYamlFilename`) and shows `.param-export-status` with `(N params, incl. M system)` plus any unapplied-draft warning (`getPendingParams(nodeId).length`).
+- **Sim vs. Real Car Caveat:** Just like `ros2 param dump`, if you export from a simulation where `use_sim_time: true` and load that file directly onto the real car (no `/clock`), the car node will wait on sim time — verify `use_sim_time` before track runs.
 
 ### Reloading Exported Parameters in ROS 2
 ```bash
@@ -58,7 +59,8 @@ python3 -m unittest test.test_frontend_params -v
 - **Compatibilità Tipi con `rcl_yaml_param_parser`**:
   - `yamlFormatDouble` aggiunge `.0` a `double` e `double_array` con valore intero (`5` → `5.0`) per evitare errori `InvalidParameterTypeException` all'avvio.
   - `yamlFormatString` quota le stringhe (`'true'`) in modo sicuro; `yamlQuoteKey` protegge eventuali chiavi YAML riservate.
-- **`exportNodeParamsYaml`**: Avvia il download tramite `downloadTextFile` e controlla `getPendingParams(nodeId).length` mostrando il banner `.param-export-status` se ci sono bozze escluse.
+- **`exportNodeParamsYaml`**: Esporta sempre **`allParams`** (come `ros2 param dump`, inclusi `use_sim_time` e `qos_overrides.*` anche se nascosti nella UI) così il toggle visivo non esclude mai valori live. Avvia il download tramite `downloadTextFile` e mostra nel banner `.param-export-status` il conteggio `(N params, incl. M system)` e l'eventuale avviso sulle bozze escluse.
+- **Nota Simulazione vs. Vettura Reale:** Come con `ros2 param dump`, esportando da simulazione con `use_sim_time: true` e caricando lo YAML sulla vettura reale (senza `/clock`) il nodo resterebbe in attesa del clock simulato: verificare sempre `use_sim_time` prima dei test in pista.
 
 ### Ricaricamento in ROS 2
 ```bash

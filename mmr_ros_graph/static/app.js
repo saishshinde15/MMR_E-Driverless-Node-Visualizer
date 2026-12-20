@@ -1910,14 +1910,125 @@ function selectTopic(topicName) {
   renderTopicDetail(topicName);
 }
 
+/** Render a balanced, pixel-aligned empty Inspector showing live graph summary and quick jumps. */
+function renderEmptyInspector(notice) {
+  clearEl(detailEl);
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('class', 'empty-icon');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  icon.setAttribute('aria-hidden', 'true');
+  const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  circle.setAttribute('cx', '12');
+  circle.setAttribute('cy', '12');
+  circle.setAttribute('r', '3');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M12 3v3m0 12v3M3 12h3m12 0h3');
+  icon.appendChild(circle);
+  icon.appendChild(path);
+
+  detailEl.appendChild(el('div', { className: 'empty-state' }, [
+    icon,
+    el('span', { className: 'empty-title', text: 'No selection' }),
+    el('span', { className: 'empty-sub', text: notice || 'Select a node, wire, or topic.' }),
+    el('div', { className: 'empty-actions' }, [
+      el('button', { type: 'button', className: 'btn-small', text: 'Explorer', onClick: () => switchTab('tab-explorer') }),
+      el('button', { type: 'button', className: 'btn-small', text: 'Health', onClick: () => switchTab('tab-health') }),
+      el('button', { type: 'button', className: 'btn-small', text: 'Console', onClick: () => switchTab('tab-console') }),
+    ]),
+  ]));
+
+  const diags = graph.diagnostics || [];
+  const errCount = diags.filter((d) => d.level === 'error').length;
+  const warnCount = diags.length - errCount;
+  const logErr = logs.filter((e) => Number(e.level || 0) >= 40).length;
+  const logWarn = logs.filter((e) => Number(e.level || 0) === 30).length;
+  let pendingTotal = 0;
+  paramDrafts.forEach((m) => { pendingTotal += m.size; });
+
+  const diagLabel = diags.length
+    ? (errCount > 0 ? `${errCount} err · ${warnCount} warn` : `${warnCount} warn`)
+    : '0 issues';
+  const rows = [
+    el('tr', {}, [
+      el('td', { className: 'prop-key', text: 'Nodes' }),
+      el('td', { className: 'prop-val' }, [
+        el('button', {
+          type: 'button',
+          className: 'prop-link',
+          text: String(lastRenderState.ids.length),
+          onClick: () => { explorerCategory = 'nodes'; switchTab('tab-explorer'); },
+        }),
+      ]),
+    ]),
+    el('tr', {}, [
+      el('td', { className: 'prop-key', text: 'Topics' }),
+      el('td', { className: 'prop-val' }, [
+        el('button', {
+          type: 'button',
+          className: 'prop-link',
+          text: String(lastRenderState.topics.length),
+          onClick: () => { explorerCategory = 'topics'; switchTab('tab-explorer'); },
+        }),
+      ]),
+    ]),
+    el('tr', {}, [
+      el('td', { className: 'prop-key', text: 'Links' }),
+      el('td', { className: 'prop-val', text: String(lastRenderState.links.length) }),
+    ]),
+    el('tr', {}, [
+      el('td', { className: 'prop-key', text: 'Diagnostics' }),
+      el('td', { className: 'prop-val' }, [
+        el('span', { className: 'prop-val-inline' }, [
+          el('span', { className: `status-dot ${errCount > 0 ? 'error' : (warnCount > 0 ? 'warn' : 'ok')}` }),
+          el('button', {
+            type: 'button',
+            className: `prop-link${errCount > 0 ? ' error' : (warnCount > 0 ? ' warn' : '')}`,
+            text: diagLabel,
+            onClick: () => switchTab('tab-health'),
+          }),
+        ]),
+      ]),
+    ]),
+    el('tr', {}, [
+      el('td', { className: 'prop-key', text: 'Logs (err / warn)' }),
+      el('td', { className: 'prop-val' }, [
+        el('button', {
+          type: 'button',
+          className: `prop-link${logErr > 0 ? ' error' : (logWarn > 0 ? ' warn' : '')}`,
+          text: `${logErr} / ${logWarn}`,
+          onClick: () => switchTab('tab-console'),
+        }),
+      ]),
+    ]),
+  ];
+  if (pendingTotal > 0) {
+    rows.push(el('tr', {}, [
+      el('td', { className: 'prop-key', text: 'Pending params' }),
+      el('td', { className: 'prop-val' }, [
+        el('span', { className: 'param-status pending', style: 'margin-top: 0', text: String(pendingTotal) }),
+      ]),
+    ]));
+  }
+
+  detailEl.appendChild(el('div', { className: 'sec-head', text: 'Graph' }));
+  detailEl.appendChild(el('table', { className: 'prop-table', style: 'margin-top: 0' }, [el('tbody', {}, rows)]));
+  detailEl.appendChild(buildCliReferenceSection([
+    'ros2 node list',
+    'ros2 topic list -t',
+    'ros2 service list -t',
+  ]));
+}
+
 /** Refresh inspector contents after a live graph update while protecting active form inputs from focus loss. */
 function refreshSelectedInspector() {
-  if (!selected) return;
+  if (!selected) {
+    renderEmptyInspector();
+    return;
+  }
   if (selected.kind === 'node') {
     if (!lastRenderState.nodeMap.has(selected.id)) {
       selected = null;
-      clearEl(detailEl);
-      detailEl.appendChild(el('p', { className: 'muted-note', text: 'Selected node is no longer active.' }));
+      renderEmptyInspector('Selected node is no longer active.');
       return;
     }
     // Avoid rebuilding active inputs, expanded schemas, or parameter focus while live updates arrive.
@@ -1928,8 +2039,7 @@ function refreshSelectedInspector() {
     const match = lastRenderState.links.find((item) => item.id === selected.id);
     if (!match) {
       selected = null;
-      clearEl(detailEl);
-      detailEl.appendChild(el('p', { className: 'muted-note', text: 'Selected wire is no longer active.' }));
+      renderEmptyInspector('Selected wire is no longer active.');
       return;
     }
     if (!(topicMonitor.active && topicMonitor.topic === match.topic) && !detailEl.contains(document.activeElement)) {
@@ -1939,8 +2049,7 @@ function refreshSelectedInspector() {
     const match = lastRenderState.topics.find((item) => item.name === selected.name);
     if (!match) {
       selected = null;
-      clearEl(detailEl);
-      detailEl.appendChild(el('p', { className: 'muted-note', text: 'Selected topic is no longer active.' }));
+      renderEmptyInspector('Selected topic is no longer active.');
       return;
     }
     if (!(topicMonitor.active && topicMonitor.topic === match.name) && !detailEl.contains(document.activeElement)) {
@@ -3786,11 +3895,7 @@ const stopPan = (canceled) => {
     selected = null;
     syncNodes(lastRenderState.ids, lastRenderState.nodeMap, lastRenderState.ports, lastRenderState.links);
     drawWires(lastRenderState.links, lastRenderState.ports);
-    clearEl(detailEl);
-    detailEl.appendChild(el('p', {
-      className: 'muted-note',
-      text: 'Click a node or wire to inspect QoS, services, actions, parameters, or live traffic.',
-    }));
+    renderEmptyInspector();
   }
 };
 
@@ -3974,8 +4079,10 @@ if (toolResetLayoutBtn) {
     autoLayout();
   });
 }
+const emptyOpenConsoleBtn = document.getElementById('empty-open-console');
 if (emptyOpenExplorerBtn) emptyOpenExplorerBtn.addEventListener('click', () => switchTab('tab-explorer'));
 if (emptyOpenHealthBtn) emptyOpenHealthBtn.addEventListener('click', () => switchTab('tab-health'));
+if (emptyOpenConsoleBtn) emptyOpenConsoleBtn.addEventListener('click', () => switchTab('tab-console'));
 logPauseBtn.addEventListener('click', () => {
   logPaused = !logPaused;
   logPauseBtn.setAttribute('aria-pressed', logPaused ? 'true' : 'false');

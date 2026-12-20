@@ -3750,7 +3750,7 @@ let panState = null;
 
 canvas.addEventListener('pointerdown', (event) => {
   if (event.button !== 0 && event.button !== 1) return;
-  if (event.target.closest('.node, .ns-group-header, .canvas-controls, .minimap, .legend, .wire, .wire-label-group')) return;
+  if (event.target.closest('.node, .ns-group-header, .canvas-controls, .minimap, .legend, .sidebar-peek, .wire, .wire-label-group')) return;
   panState = {
     pointerId: event.pointerId,
     startX: event.clientX,
@@ -3852,6 +3852,7 @@ exportSvgBtn.addEventListener('click', exportSvgDiagram);
 
 toggleInspectorBtn.addEventListener('click', () => setSidebarOpen(!sidebarOpen));
 sidebarCollapseBtn.addEventListener('click', () => setSidebarOpen(false));
+sidebarPeekBtn.addEventListener('pointerdown', (event) => event.stopPropagation());
 sidebarPeekBtn.addEventListener('click', () => setSidebarOpen(true));
 legendToggleBtn.addEventListener('click', () => setLegendOpen(!legendOpen));
 legendEl.addEventListener('wheel', (event) => event.stopPropagation(), { passive: true });

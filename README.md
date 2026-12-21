@@ -28,13 +28,13 @@ Clone the repository into your ROS 2 workspace `src/` folder and build with `col
 
 ```bash
 cd ~/ros2_ws/src
-git clone https://github.com/saishshinde15/MMR_E-Driverless-Node-Visualizer.git mmr-ros-graph
+git clone -b dev https://github.com/saishshinde15/MMR_E-Driverless-Node-Visualizer.git mmr-ros-graph
 cd ..
 colcon build --symlink-install --packages-select mmr_ros_graph
 source install/setup.bash
 ```
 
-*(Note: `--symlink-install` is recommended so static UI updates and edits take effect immediately.)*
+*(Note: `--symlink-install` is recommended so static UI updates and edits take effect immediately. Building once inside the ROS 2 workspace is required on macOS/VM setups so `ros2 run mmr_ros_graph live_graph worker` is available. Omit `-b dev` only if you specifically want the older `v1.1` release on `main`.)*
 
 ### How to Run
 
@@ -121,6 +121,13 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
 - `dev`: Integration branch where verified features are merged via Pull Requests.
 - `feature/<feature-name>`: Branched off `dev` for each feature, documented in that branch's `README.md` (with who prepared it) and in `docs/features/<feature-name>.md`, then merged back into `dev`.
 
+### Using With Any Existing ROS 2 Project
+Works out of the box with **any ongoing ROS 2 Humble project** with zero changes to that project's code (ROS 2 only — does not inspect ROS 1 graphs):
+- **Matching DDS settings**: Match `ROS_DOMAIN_ID`, `ROS_LOCALHOST_ONLY` (`0` across Ethernet/Wi-Fi to a car PC, `1` for local-only dev), and `RMW_IMPLEMENTATION` with the running robot or simulation.
+- **Custom `.msg` / `.srv` / `.action` types**: Node graph, wires, QoS checks, parameters, and `/rosout` work without extra setup. For **Monitor Live (Hz/echo)**, **Schema**, and **Service Call** on custom packages, source that project's workspace (`source <project_ws>/install/setup.bash`) in the environment running `live_graph` (or its `worker`).
+- **Localhost binding (`127.0.0.1`)**: Run `live_graph` on the machine or VM connected to the robot's DDS network. To view it from another laptop on the pit network, forward the port over SSH (e.g., `ssh -L 8765:127.0.0.1:8765 user@car-pc`).
+- **ROS 2 distros & parameter callbacks**: Built and tested on **ROS 2 Humble** (Iron/Jazzy are not yet verified). Live parameter writes work with any `rclpy` or `rclcpp` node exposing standard `rcl_interfaces` services; read-only flags and `min`/`max` ranges are enforced, and callbacks that refuse an update return `Rejected`.
+
 ### Important Operational Notes
 See [docs/cases.md](docs/cases.md) for detailed explanations of common ROS 2 behaviors and [docs/future.md](docs/future.md) for the remaining backlog and future roadmap:
 #### Saving & Reusing Parameter Changes (RAM vs. YAML)
@@ -174,13 +181,13 @@ Clona il repository nella cartella `src/` del tuo workspace ROS 2 e compila con 
 
 ```bash
 cd ~/ros2_ws/src
-git clone https://github.com/saishshinde15/MMR_E-Driverless-Node-Visualizer.git mmr-ros-graph
+git clone -b dev https://github.com/saishshinde15/MMR_E-Driverless-Node-Visualizer.git mmr-ros-graph
 cd ..
 colcon build --symlink-install --packages-select mmr_ros_graph
 source install/setup.bash
 ```
 
-*(Consiglio: usa `--symlink-install` così eventuali modifiche ai file statici HTML/CSS/JS o Python sono subito attive.)*
+*(Consiglio: usa `--symlink-install` così eventuali modifiche ai file statici HTML/CSS/JS o Python sono subito attive. La build nel workspace ROS 2 è necessaria anche su macOS/VM affinché `ros2 run mmr_ros_graph live_graph worker` sia disponibile. Ometti `-b dev` solo se vuoi la release precedente `v1.1` su `main`.)*
 
 ### Come Avviarlo
 
@@ -266,6 +273,13 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
 - `main`: Codice pronto per la produzione e la vettura (release taggate come `v1.1`).
 - `dev`: Branch di integrazione su cui vengono unite le feature tramite Pull Request.
 - `feature/<nome-feature>`: Creato da `dev` per ogni nuova funzionalità, documentato nel `README.md` del branch (con l'autore) e in `docs/features/<nome-feature>.md`, poi unito in `dev`.
+
+### Utilizzo con Qualsiasi Progetto ROS 2 Esistente
+Funziona subito con **qualsiasi progetto ROS 2 Humble attivo** senza modificare il codice del progetto (solo ROS 2 — non supporta grafi ROS 1):
+- **Impostazioni DDS coerenti**: Usa gli stessi `ROS_DOMAIN_ID`, `ROS_LOCALHOST_ONLY` (`0` su Ethernet/Wi-Fi verso il PC vettura, `1` in locale) e `RMW_IMPLEMENTATION` del robot o della simulazione.
+- **Tipi custom `.msg` / `.srv` / `.action`**: Grafo, collegamenti, controlli QoS, parametri e `/rosout` funzionano senza configurazioni extra. Per **Monitor Live (Hz/echo)**, **Schema** e **Service Call** su pacchetti custom, fai `source <project_ws>/install/setup.bash` nell'ambiente in cui gira `live_graph` (o il suo `worker`).
+- **Bind locale (`127.0.0.1`)**: Avvia `live_graph` sul PC o sulla VM collegata alla rete DDS della vettura. Per aprirlo da un altro laptop, usa il port forwarding SSH (es. `ssh -L 8765:127.0.0.1:8765 user@car-pc`).
+- **Versioni ROS 2 e callback parametri**: Sviluppato e testato su **ROS 2 Humble** (Iron/Jazzy non ancora verificati). La scrittura live dei parametri funziona su qualsiasi nodo `rclpy` o `rclcpp` che esponga i servizi standard `rcl_interfaces`; i flag `read_only` e i limiti `min`/`max` sono rispettati e i rifiuti dei callback tornano come `Rejected`.
 
 ### Note Operative Importanti
 Consulta [docs/cases.md](docs/cases.md) per i dettagli sui comportamenti più comuni di ROS 2 e [docs/future.md](docs/future.md) per gli sviluppi futuri e gli elementi rimanenti:

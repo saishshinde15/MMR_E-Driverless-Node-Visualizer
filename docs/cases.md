@@ -73,10 +73,13 @@ If two copies of the same node run without distinct names or namespaces (for exa
 
 ---
 
-## 5. On-Demand Execution, `ROS_DOMAIN_ID`, and Early Startup Placeholders
+## 5. On-Demand Execution, Any Existing ROS 2 Project, and Startup Placeholders
 
-- **On-demand, project-independent**: `mmr_ros_graph` does not run as a permanent background daemon and is not tied to any single package folder. Launch it once in a terminal while inspecting any active ROS 2 nodes in the same domain, and stop it with `Ctrl-C` when done.
-- **Network isolation on Mac**: By default, `ros2-mac` sets `ROS_DOMAIN_ID=0` and `ROS_LOCALHOST_ONLY=1` inside the VM. Override those environment variables before launching when connecting to a real car or remote robot on the network.
+- **On-demand, project-independent**: `mmr_ros_graph` does not run as a permanent background daemon and requires zero code changes in target projects. Launch it once in a terminal while inspecting any active **ROS 2 Humble** nodes in the same domain, and stop it with `Ctrl-C` when done. *(ROS 2 only — does not support ROS 1; Iron/Jazzy are untested.)*
+- **Matching DDS environment**: Ensure `ROS_DOMAIN_ID`, `ROS_LOCALHOST_ONLY` (`0` over Ethernet/Wi-Fi to a car PC, `1` for local-only dev), and `RMW_IMPLEMENTATION` match across all hosts. By default, `ros2-mac` sets `ROS_DOMAIN_ID=0` and `ROS_LOCALHOST_ONLY=1` inside the VM.
+- **Custom `.msg` / `.srv` / `.action` packages**: Discovery, node cards, wires, QoS checks, parameters, and `/rosout` work without sourcing extra workspaces. For **Monitor Live (Hz/echo)**, **Schema**, and **Service Call** on custom types, source `<project_ws>/install/setup.bash` in the environment running `live_graph` (or its `worker`).
+- **Localhost binding (`127.0.0.1`)**: Because `live_graph` binds to `127.0.0.1`, run it on the machine/VM sharing DDS with the robot, or forward the port from another laptop via SSH (`ssh -L 8765:127.0.0.1:8765 user@car-pc`).
+- **Parameter compatibility (`rclpy` / `rclcpp`)**: Parameter reads/writes work with any node exposing standard `rcl_interfaces` services. Read-only flags and `min`/`max` descriptor ranges are enforced; nodes without a dynamic update callback (or callbacks returning refusal) display `Rejected` cleanly.
 - **Unknown DDS startup placeholders**: During the first ~100–300 ms of discovery, Fast-DDS can briefly emit `_NODE_NAMESPACE_UNKNOWN_/_NODE_NAME_UNKNOWN_` before participant metadata arrives; `is_user_node()` filters these placeholders while the reader warms up.
 
 ---

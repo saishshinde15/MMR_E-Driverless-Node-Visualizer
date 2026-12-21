@@ -390,17 +390,37 @@ function findAll(root, pred) {
   assert.strictEqual(findAll(findCards()[1], (n) => n.tagName === 'INPUT' && n.type === 'number')[0].value, '5');
   assert.ok(!findCards()[1].classList.contains('dirty'));
 
-  // 6) Apply All handles partial success + rejection without wiping rejected draft
+  // 6) Out-of-range numeric edits must set min/max, flag invalid, disable Set, and never POST
+  const rateBoxOor = findAll(findCards()[1], (n) => n.tagName === 'INPUT' && n.type === 'number')[0];
+  assert.strictEqual(rateBoxOor.min, '0.5', 'Bounded numeric input must set min attribute');
+  assert.strictEqual(rateBoxOor.max, '25', 'Bounded numeric input must set max attribute');
+  rateBoxOor.value = '99';
+  rateBoxOor.dispatchEvent({ type: 'input' });
+  const rateSetOor = findAll(findCards()[1], (n) => n.tagName === 'BUTTON' && n.textContent === 'Set')[0];
+  assert.ok(findCards()[1].classList.contains('invalid'), 'Out-of-range card must be marked invalid');
+  assert.strictEqual(rateBoxOor.getAttribute('aria-invalid'), 'true');
+  assert.strictEqual(rateSetOor.disabled, true, 'Set button must be disabled for out-of-range values');
+  const oorBefore = paramPosts.length;
+  rateSetOor.click();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.strictEqual(paramPosts.length, oorBefore, 'Out-of-range Set must never POST');
+  const oorApplyAll = findAll(findBatchBar(), (n) => n.tagName === 'BUTTON' && n.textContent === 'Apply All (1)')[0];
+  oorApplyAll.click();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(paramPosts.length, oorBefore, 'Out-of-range Apply All must never POST');
+
+  // 7) Apply All handles partial success + server-side rejection without wiping rejected draft
   const boolBox2 = findAll(findCards()[0], (n) => n.tagName === 'INPUT' && n.type === 'checkbox')[0];
   boolBox2.checked = true;
   boolBox2.dispatchEvent({ type: 'change' });
   const rateBox2 = findAll(findCards()[1], (n) => n.tagName === 'INPUT' && n.type === 'number')[0];
-  rateBox2.value = '99';
+  rateBox2.value = '20';
   rateBox2.dispatchEvent({ type: 'input' });
+  assert.ok(!findCards()[1].classList.contains('invalid'), 'In-range value clears invalid state');
 
   mockSetHandler = (body) => {
     if (body.name === 'publish_rate_hz') {
-      return { ok: false, reason: 'rate must be 0.5..25.0 Hz' };
+      return { ok: false, reason: 'rate rejected by node callback' };
     }
     return { ok: true, node: body.node, name: body.name, type: body.type, value: body.value };
   };
@@ -413,9 +433,9 @@ function findAll(root, pred) {
   assert.strictEqual(paramPosts.length, 3);
   assert.ok(!findCards()[0].classList.contains('dirty'), 'Accepted param cleared dirty');
   assert.ok(findCards()[1].classList.contains('dirty'), 'Rejected param keeps dirty draft');
-  assert.strictEqual(findAll(findCards()[1], (n) => n.tagName === 'INPUT' && n.type === 'number')[0].value, '99');
+  assert.strictEqual(findAll(findCards()[1], (n) => n.tagName === 'INPUT' && n.type === 'number')[0].value, '20');
 
-  // 7) Empty numeric input must be rejected client-side without sending 0
+  // 8) Empty numeric input must be rejected client-side without sending 0
   const beforeCount = paramPosts.length;
   const rateBox3 = findAll(findCards()[1], (n) => n.tagName === 'INPUT' && n.type === 'number')[0];
   rateBox3.value = '';
@@ -425,7 +445,7 @@ function findAll(root, pred) {
   await new Promise((r) => setTimeout(r, 20));
   assert.strictEqual(paramPosts.length, beforeCount, 'Empty numeric input must never POST 0');
 
-  // 8) Export YAML produces valid ROS 2 YAML using live values (excluding unapplied drafts)
+  // 9) Export YAML produces valid ROS 2 YAML using live values (excluding unapplied drafts)
   const exportBtn = findAll(detail, (n) => n.tagName === 'BUTTON' && n.textContent === 'Export YAML')[0];
   assert.ok(exportBtn, 'Export YAML button must render in Parameters header');
   exportBtn.click();

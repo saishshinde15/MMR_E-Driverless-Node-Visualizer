@@ -34,7 +34,11 @@
 
 ### Verification
 - `node --check mmr_ros_graph/static/app.js`
-- `python3 -m unittest discover -s test -t . -v` (includes binary PNG route assertions for `/mmr-logo.png`, `/mmr-logo-classic.png`, `/mmr-favicon.png`, and `/favicon.ico`).
+- `python3 -m unittest discover -s test -t . -v` (includes binary PNG route assertions for `/mmr-logo.png`, `/mmr-logo-classic.png`, `/mmr-favicon.png`, and `/favicon.ico`, plus out-of-range parameter validation checks).
+
+### Additional Fixes Included on This Branch
+- **Free 4-direction canvas dragging (`app.js`)**: Removed the `Math.max(16, ...)` coordinate floor from `loadState`, node drag (`pointermove`), keyboard nudging (`ArrowLeft`/`ArrowUp`), and namespace group dragging (`groupDrag`) so nodes and group frames move freely upward/leftward as well as downward/rightward without detaching.
+- **Numeric parameter range enforcement (`app.js`, `style.css`, `test_frontend_params.py`)**: Bounded `int`/`double` inputs now set `min`/`max`/`step`, display their `Range: from – to` hint, clamp the synced slider, flag out-of-range edits live (`invalid` / `aria-invalid="true"`), disable `Set`, and block both `Set` and `Apply All` client-side in `coerceParamPayload()`.
 
 ---
 
@@ -62,3 +66,7 @@
 ### Verifica
 - `node --check mmr_ros_graph/static/app.js`
 - `python3 -m unittest discover -s test -t . -v`
+
+### Correzioni Aggiuntive Incluse in Questo Branch
+- **Trascinamento libero in tutte e 4 le direzioni (`app.js`)**: Rimosso il limite `Math.max(16, ...)` da `loadState`, trascinamento nodi, spostamento da tastiera (`ArrowLeft`/`ArrowUp`) e trascinamento dei gruppi namespace (`groupDrag`).
+- **Validazione limiti parametri numerici (`app.js`, `style.css`, `test_frontend_params.py`)**: I campi `int`/`double` con range ROS 2 impostano ora `min`/`max`/`step`, mostrano il range consentito, evidenziano live i valori fuori limite (`invalid` / `aria-invalid="true"`), disabilitano `Set` e bloccano `Set`/`Apply All` lato client.

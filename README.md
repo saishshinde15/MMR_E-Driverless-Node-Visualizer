@@ -21,7 +21,8 @@ Replaces the plain text header and solid status pills with the official **MoRe M
 - **Local Official MMR Assets**: Added `mmr-logo.png`, `mmr-logo-classic.png`, and `mmr-favicon.png` under `mmr_ros_graph/static/` (zero external CDN dependency), registered in `setup.py` `package_data`, and served via explicit `image/png` routes (plus `/favicon.ico` alias) in `mmr_ros_graph/server.py`.
 - **Refined Header Bar (`index.html`, `style.css`)**: Paired the crisp car emblem with `MMR E-Driverless` / `ROS Graph` typography, vertical hairline separators, a `150px` tricolor bottom edge, `#141920` dark surface matching the activity rail, and translucent bordered `#live` / `#diag-pill` indicator chips with `6px` status dots and monospace `tabular-nums`.
 - **Branding Customization (`Tools → Branding & header`)**: Editable team title & session/car label (updates header + browser tab title), logo style (`E-Driverless` / `Classic MMR` / `Text only`), 5 motorsport accent swatches (`--accent` / `--accent-on-dark`), canvas grid style (`Lines` / `Dots` / `None`), tricolor strip toggle, compact `40px` header toggle, and reset button.
-- **Tests (`test/test_backend_and_server.py`)**: Verified `/` references `/mmr-logo.png` and `/mmr-favicon.png`, and all image routes return `200 OK`, `image/png`, and valid PNG magic bytes.
+- **Tests (`test/test_backend_and_server.py`, `test/test_frontend_params.py`)**: Verified `/` references `/mmr-logo.png` and `/mmr-favicon.png`, all image routes return `200 OK` with valid PNG magic bytes, and out-of-range parameter values are blocked client-side.
+- **Canvas & Parameter Bug Fixes (`app.js`, `style.css`)**: Removed the `Math.max(16, ...)` drag floor so nodes/groups move freely up and left as well as down and right, and enforced ROS 2 descriptor `min`/`max` bounds on numeric parameter input boxes (live `invalid` highlight, disabled `Set`, blocked `Apply All`).
 
 ### Run & Test
 ```bash
@@ -43,7 +44,8 @@ Sostituisce l'header testuale semplice e le pillole piene con il logo ufficiale 
 - **Asset Ufficiali MMR Locali**: Aggiunti `mmr-logo.png`, `mmr-logo-classic.png` e `mmr-favicon.png` in `mmr_ros_graph/static/` (nessun CDN esterno), registrati in `setup.py` e serviti con route `image/png` (incluso `/favicon.ico`) in `mmr_ros_graph/server.py`.
 - **Nuova Barra Superiore (`index.html`, `style.css`)**: Logo E-Driverless affiancato da `MMR E-Driverless` / `ROS Graph`, separatori sottili, bordo inferiore tricolore da `150px`, sfondo `#141920` coerente con l'activity rail e indicatori `#live` / `#diag-pill` bordati con pallino da `6px`.
 - **Personalizzazione (`Tools → Branding & header`)**: Titolo team e label sessione/vettura (aggiorna header e titolo tab), stile logo (`E-Driverless` / `Classic MMR` / `Text only`), 5 colori accento, stile griglia (`Lines` / `Dots` / `None`), toggle tricolore, modalità header compatto (`40px`) e pulsante di reset.
-- **Test (`test/test_backend_and_server.py`)**: Verificato che `/` includa i percorsi logo/favicon e che tutte le route immagini rispondano `200 OK` con byte PNG validi.
+- **Test (`test/test_backend_and_server.py`, `test/test_frontend_params.py`)**: Verificato che `/` includa i percorsi logo/favicon, che tutte le route immagini rispondano `200 OK` con byte PNG validi e che i parametri fuori limite vengano bloccati lato client.
+- **Correzioni Canvas e Parametri (`app.js`, `style.css`)**: Rimosso il blocco `Math.max(16, ...)` sul trascinamento (i nodi/gruppi si muovono liberamente anche verso l'alto/sinistra) e applicati i limiti `min`/`max` ROS 2 ai campi numerici dei parametri (`invalid` live, `Set` disabilitato, `Apply All` bloccato).
 
 ### Avvio e Test
 ```bash

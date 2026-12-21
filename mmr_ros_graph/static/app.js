@@ -400,8 +400,8 @@ function loadState() {
     const saved = JSON.parse(raw);
     if (saved.positions && typeof saved.positions === 'object') {
       Object.entries(saved.positions).forEach(([id, point]) => {
-        if (point && typeof point.x === 'number' && typeof point.y === 'number') {
-          positions.set(id, { x: Math.max(16, point.x), y: Math.max(16, point.y) });
+        if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) {
+          positions.set(id, { x: point.x, y: point.y });
         }
       });
     }
@@ -1187,11 +1187,11 @@ function createNodeCard(id) {
   card.addEventListener('pointermove', (event) => {
     if (!dragState || !card.hasPointerCapture(event.pointerId)) return;
     const world = screenToWorld(event.clientX, event.clientY);
-    let nx = Math.max(16, world.x - dragState.dx);
-    let ny = Math.max(16, world.y - dragState.dy);
+    let nx = world.x - dragState.dx;
+    let ny = world.y - dragState.dy;
     if (event.shiftKey) {
-      nx = Math.max(16, Math.round(nx / GRID) * GRID);
-      ny = Math.max(16, Math.round(ny / GRID) * GRID);
+      nx = Math.round(nx / GRID) * GRID;
+      ny = Math.round(ny / GRID) * GRID;
     }
     if (Math.abs(nx - dragState.startX) + Math.abs(ny - dragState.startY) > 4) {
       dragState.moved = true;
@@ -1229,9 +1229,9 @@ function createNodeCard(id) {
     const step = event.shiftKey ? GRID : 15;
     const pt = positions.get(id);
     if (!pt) return;
-    if (event.key === 'ArrowLeft') pt.x = Math.max(16, pt.x - step);
+    if (event.key === 'ArrowLeft') pt.x -= step;
     else if (event.key === 'ArrowRight') pt.x += step;
-    else if (event.key === 'ArrowUp') pt.y = Math.max(16, pt.y - step);
+    else if (event.key === 'ArrowUp') pt.y -= step;
     else if (event.key === 'ArrowDown') pt.y += step;
     else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
@@ -1368,8 +1368,8 @@ function drawGroups(ids, ports) {
       const dx = world.x - groupDrag.startWorld.x;
       const dy = world.y - groupDrag.startWorld.y;
       groupDrag.snapshotPts.forEach((orig, id) => {
-        const nx = Math.max(16, orig.x + dx);
-        const ny = Math.max(16, orig.y + dy);
+        const nx = orig.x + dx;
+        const ny = orig.y + dy;
         positions.set(id, { x: nx, y: ny });
         const card = nodeCards.get(id);
         if (card) {
@@ -2231,6 +2231,18 @@ function discardNodeParamDrafts(nodeId) {
   paramStatuses.delete(nodeId);
 }
 
+/** Return `{ from, to, step }` when `param` declares a valid numeric ROS 2 descriptor range. */
+function getParamRange(param) {
+  if (!param || (param.type !== 'int' && param.type !== 'double')) return null;
+  const raw = param.type === 'int' ? param.integer_range : param.floating_point_range;
+  if (!raw) return null;
+  const from = Number(raw.from);
+  const to = Number(raw.to);
+  const step = Number(raw.step || 0);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) return null;
+  return { from, to, step: Number.isFinite(step) && step > 0 ? step : 0 };
+}
+
 /** Validate and coerce a parameter value on the client before sending `POST /api/params`. */
 function coerceParamPayload(param, rawValue) {
   if (param.type === 'bool') return { ok: true, value: Boolean(rawValue) };
@@ -2241,6 +2253,10 @@ function coerceParamPayload(param, rawValue) {
     const num = Number(rawValue);
     if (!Number.isFinite(num) || (param.type === 'int' && !Number.isInteger(num))) {
       return { ok: false, reason: `Invalid ${param.type} value` };
+    }
+    const range = getParamRange(param);
+    if (range && (num < range.from || num > range.to)) {
+      return { ok: false, reason: `Value must be between ${range.from} and ${range.to}` };
     }
     return { ok: true, value: num };
   }
@@ -2305,6 +2321,7 @@ function fetchNodeParameters(nodeId, force = false) {
 function sendParameterUpdate(nodeId, param, rawValue) {
   const checked = coerceParamPayload(param, rawValue);
   if (!checked.ok) {
+    getNodeParamStatuses(nodeId).set(param.name, { kind: 'error', text: checked.reason });
     return Promise.resolve({ ok: false, reason: checked.reason });
   }
   return fetch('/api/params', {
@@ -2408,21 +2425,45 @@ function buildParameterRow(nodeId, param, onDraftChange) {
   }
 
   const card = el('div', { className: 'param-card' }, [top]);
-  if (param.description) {
-    card.appendChild(el('div', { className: 'item-sub', text: param.description }));
+  const range = getParamRange(param);
+  const subParts = [];
+  if (param.description) subParts.push(param.description);
+  if (range) {
+    const stepText = range.step > 0 ? ` · step ${range.step}` : '';
+    subParts.push(`Range: ${range.from} – ${range.to}${stepText}`);
+  }
+  if (subParts.length) {
+    card.appendChild(el('div', { className: 'item-sub', text: subParts.join('  ·  ') }));
   }
 
   const controls = el('div', { className: 'param-controls' });
   let applyBtn = null;
+  let valueInput = null;
   let readCurrentValue = () => currentVal;
 
   const syncRowVisualState = () => {
-    const dirty = !param.read_only && drafts.has(param.name) && !valuesEqualForParam(param, drafts.get(param.name), param.value);
+    const hasDraftNow = drafts.has(param.name);
+    const dirty = !param.read_only && hasDraftNow && !valuesEqualForParam(param, drafts.get(param.name), param.value);
+    const check = dirty ? coerceParamPayload(param, drafts.get(param.name)) : { ok: true, reason: '' };
+    const invalid = dirty && !check.ok;
+
     card.classList.toggle('dirty', dirty);
+    card.classList.toggle('invalid', invalid);
+    if (valueInput) {
+      valueInput.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+    }
     pendingPill.hidden = !dirty;
+    pendingPill.className = invalid ? 'pill error' : 'pill warn';
+    pendingPill.textContent = invalid ? 'out of range' : 'pending';
+    if (invalid && !check.reason.startsWith('Value must be')) {
+      pendingPill.textContent = 'invalid';
+    }
 
     const savedStatus = statuses.get(param.name);
-    if (savedStatus) {
+    if (invalid) {
+      statusEl.className = 'param-status error';
+      statusEl.textContent = check.reason;
+    } else if (savedStatus) {
       statusEl.className = savedStatus.kind === 'ok'
         ? 'param-status ok'
         : (savedStatus.kind === 'error' ? 'param-status error' : 'param-status');
@@ -2435,8 +2476,8 @@ function buildParameterRow(nodeId, param, onDraftChange) {
       statusEl.textContent = '';
     }
     if (applyBtn) {
-      applyBtn.className = dirty ? 'btn-small btn-primary' : 'btn-small';
-      applyBtn.disabled = isBusy;
+      applyBtn.className = dirty && !invalid ? 'btn-small btn-primary' : 'btn-small';
+      applyBtn.disabled = isBusy || invalid;
     }
   };
 
@@ -2458,7 +2499,6 @@ function buildParameterRow(nodeId, param, onDraftChange) {
     controls.appendChild(label);
   } else {
     const isNumeric = param.type === 'int' || param.type === 'double';
-    const range = param.type === 'int' ? param.integer_range : param.floating_point_range;
     const formatted = formatParamValue(param, currentVal);
 
     const input = el('input', {
@@ -2466,8 +2506,16 @@ function buildParameterRow(nodeId, param, onDraftChange) {
       value: formatted,
       disabled: param.read_only || isBusy,
     });
+    valueInput = input;
     if (isNumeric) {
-      input.step = param.type === 'int' ? '1' : 'any';
+      if (range) {
+        input.min = String(range.from);
+        input.max = String(range.to);
+        input.step = range.step > 0 ? String(range.step) : (param.type === 'int' ? '1' : 'any');
+        input.title = `Allowed range: ${range.from} to ${range.to}`;
+      } else {
+        input.step = param.type === 'int' ? '1' : 'any';
+      }
     }
     readCurrentValue = () => (isNumeric ? input.value : input.value);
 
@@ -2478,7 +2526,9 @@ function buildParameterRow(nodeId, param, onDraftChange) {
         min: range.from,
         max: range.to,
         step: range.step > 0 ? range.step : (param.type === 'int' ? 1 : 0.01),
-        value: Number.isFinite(Number(currentVal)) ? Number(currentVal) : range.from,
+        value: Number.isFinite(Number(currentVal))
+          ? Math.min(range.to, Math.max(range.from, Number(currentVal)))
+          : range.from,
         disabled: isBusy,
       });
       slider.addEventListener('input', () => {
@@ -2492,7 +2542,7 @@ function buildParameterRow(nodeId, param, onDraftChange) {
 
     input.addEventListener('input', () => {
       if (slider && input.value.trim() !== '' && Number.isFinite(Number(input.value))) {
-        slider.value = input.value;
+        slider.value = String(Math.min(range.to, Math.max(range.from, Number(input.value))));
       }
       setParamDraft(nodeId, param, input.value);
       syncRowVisualState();

@@ -81,6 +81,7 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
 4. Once integrated changes on `dev` are verified together, merge `dev` → `main` via Pull Request and tag the release.
 
 #### Integrated Changes on `dev` (Per-Feature Docs)
+- **MMR E-Driverless Branding, Header Redesign & Canvas/Parameter Fixes** ([docs/features/mmr-branding-and-header.md](docs/features/mmr-branding-and-header.md)): Locally bundled official MoRe Modena Racing E-Driverless logo/classic mark/favicon (`/mmr-logo.png`, `/mmr-logo-classic.png`, `/mmr-favicon.png`, `/favicon.ico`), telemetry-style dark header with flat status chips and Italian tricolor accent stripe, **Tools → Branding & header** customization (`localStorage`), free 4-direction node/group dragging, and client-side `min`/`max` validation for numeric ROS parameters.
 - **Cockpit Panel & Activity Rail (Option A)** ([docs/features/panel-activity-rail.md](docs/features/panel-activity-rail.md)): Vertical `54px` dark activity rail (`Inspect`, `Explore`, `Console`, `Health`, `Tools`), sub-tabbed `Inspector` (with `Locate` button, aligned empty state + live `GRAPH` summary), flat neutral styling, upgraded `Health` / `Console`, and consolidated `Tools` menu.
 - **Browser `Export YAML` Download** ([docs/features/export-params-yaml.md](docs/features/export-params-yaml.md)): Download **all** live RAM parameters (`<ns>_<node>_params.yaml`, including `use_sim_time` / `qos_overrides.*` even when collapsed) with ROS 2 `.0` double formatting and dotted-key nesting (`--ros-args --params-file`), excluding unapplied drafts with an on-screen warning.
 - **Manual Parameter Apply & Draft Preservation** ([docs/features/manual-parameter-apply.md](docs/features/manual-parameter-apply.md)): Parameter edits (including boolean checkboxes, sliders, and numeric/text inputs) stay local/pending in `paramDrafts` until **`Set`** or **`Apply All (N)`** is clicked, with **`Discard`** support and draft preservation across live SSE refreshes.
@@ -113,7 +114,7 @@ Open `http://127.0.0.1:8765/` (automatically opens in your default browser; fall
 2. **Explore**: Searchable directory of `Nodes`, `Topics`, `Services`, and `Actions` grouped by namespace.
 3. **Console**: Live `/rosout` log stream with severity tabs (`All`, `Info`, `Warn`, `Error`), text search, node dropdown (`Follow selected node`), `Pause`, `Export` (`mmr_rosout.log`), and `Clear`.
 4. **Health**: Status strip (`errors`, `warnings`, `nodes`, `links`), category filters (`All`, `Errors`, `Warn`, `QoS`, `Dupes`), jump-to-target rows, and **Copy**.
-5. **Tools**: Display filters (`system`, `hide leaf`, `hide dead`, `group ns`), **Export JSON / SVG**, canvas actions (`Fit view`, `Auto layout`, `Minimap`, `Legend`, `Reset positions`), and keyboard shortcuts.
+5. **Tools**: Display filters (`system`, `hide leaf`, `hide dead`, `group ns`), **Branding & header** (title, car/session label, logo mark, accent color, canvas grid, tricolor strip, compact header), **Export JSON / SVG**, canvas actions (`Fit view`, `Auto layout`, `Minimap`, `Legend`, `Reset positions`), and keyboard shortcuts.
 
 ### Git Branching Workflow (Team Convention)
 - `main`: Production / car-ready code (`v1.1` tagged releases).
@@ -226,6 +227,7 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
 4. Quando le modifiche integrate su `dev` sono state verificate insieme, apri una Pull Request da `dev` verso `main` e pubblica il tag di release.
 
 #### Modifiche Integrate su `dev` (Documenti per Feature)
+- **Branding MMR E-Driverless, Nuovo Header & Fix Canvas/Parametri** ([docs/features/mmr-branding-and-header.md](docs/features/mmr-branding-and-header.md)): Logo/favicon ufficiali MoRe Modena Racing serviti in locale (`/mmr-logo.png`, `/mmr-logo-classic.png`, `/mmr-favicon.png`, `/favicon.ico`), header scuro telemetrico con indicatori piatti e banda tricolore, personalizzazione **Tools → Branding & header** (`localStorage`), trascinamento libero in tutte e 4 le direzioni e validazione `min`/`max` lato client per i parametri numerici.
 - **Pannello Cockpit & Activity Rail (Opzione A)** ([docs/features/panel-activity-rail.md](docs/features/panel-activity-rail.md)): Activity rail verticale da `54px` (`Inspect`, `Explore`, `Console`, `Health`, `Tools`), `Inspector` con sotto-schede (pulsante `Locate`, stato vuoto allineato con riepilogo live `GRAPH`), stile piatto neutrale, `Health`/`Console` potenziati e menu `Tools`.
 - **Esportazione Browser `Export YAML`** ([docs/features/export-params-yaml.md](docs/features/export-params-yaml.md)): Scarica **tutti** i parametri attivi in RAM (`<ns>_<node>_params.yaml`, inclusi `use_sim_time` / `qos_overrides.*` anche se nascosti nella UI) con `.0` garantito sui `double` e chiavi con punti annidate, escludendo eventuali bozze non applicate con un avviso esplicito.
 - **Applicazione Manuale Parametri & Bozze Persistenti** ([docs/features/manual-parameter-apply.md](docs/features/manual-parameter-apply.md)): Le modifiche ai parametri (incluse checkbox booleane, slider e input numerici/testuali) restano in `paramDrafts` fino al clic su **`Set`** o **`Apply All (N)`**, con pulsante **`Discard`** e conservazione delle bozze durante gli aggiornamenti SSE.
@@ -258,7 +260,7 @@ Si aprirà `http://127.0.0.1:8765/` (se la porta `8765` è occupata viene scelta
 2. **Explore**: Elenco ricercabile di `Nodes`, `Topics`, `Services` e `Actions` raggruppati per namespace.
 3. **Console**: Flusso `/rosout` con schede di severità (`All`, `Info`, `Warn`, `Error`), ricerca testo, menu nodi (`Follow selected node`), `Pause`, `Export` (`mmr_rosout.log`) e `Clear`.
 4. **Health**: Barra stato (`errors`, `warnings`, `nodes`, `links`), filtri per categoria, righe cliccabili verso nodo/topic e **Copy**.
-5. **Tools**: Filtri del grafo (`system`, `hide leaf`, `hide dead`, `group ns`), **Export JSON / SVG**, azioni canvas (`Fit view`, `Auto layout`, `Minimap`, `Legend`, `Reset positions`) e scorciatoie da tastiera.
+5. **Tools**: Filtri del grafo (`system`, `hide leaf`, `hide dead`, `group ns`), **Branding & header** (titolo, label sessione/vettura, logo, accento, griglia, banda tricolore, header compatto), **Export JSON / SVG**, azioni canvas (`Fit view`, `Auto layout`, `Minimap`, `Legend`, `Reset positions`) e scorciatoie da tastiera.
 
 ### Flusso Branch GitHub del Team
 - `main`: Codice pronto per la produzione e la vettura (release taggate come `v1.1`).

@@ -11,6 +11,9 @@ setup(
             'static/index.html',
             'static/style.css',
             'static/app.js',
+            'static/mmr-logo.png',
+            'static/mmr-logo-classic.png',
+            'static/mmr-favicon.png',
         ],
     },
     data_files=[

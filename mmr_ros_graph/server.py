@@ -118,6 +118,12 @@ def make_handler(hub, reader=None):
                 self._file(STATIC / 'style.css', 'text/css; charset=utf-8')
             elif path == '/app.js':
                 self._file(STATIC / 'app.js', 'text/javascript; charset=utf-8')
+            elif path == '/mmr-logo.png':
+                self._file(STATIC / 'mmr-logo.png', 'image/png')
+            elif path == '/mmr-logo-classic.png':
+                self._file(STATIC / 'mmr-logo-classic.png', 'image/png')
+            elif path in ('/mmr-favicon.png', '/favicon.ico'):
+                self._file(STATIC / 'mmr-favicon.png', 'image/png')
             elif path == '/api/graph':
                 _version, payload = hub.current()
                 self._bytes(payload.encode('utf-8'), 'application/json')

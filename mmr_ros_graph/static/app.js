@@ -105,6 +105,19 @@ const toolLayoutBtn = document.getElementById('tool-layout');
 const toolMinimapBtn = document.getElementById('tool-minimap');
 const toolLegendBtn = document.getElementById('tool-legend');
 const toolResetLayoutBtn = document.getElementById('tool-reset-layout');
+const headerEl = document.getElementById('topbar');
+const brandLogoEl = document.getElementById('brand-logo');
+const brandDividerEl = document.getElementById('brand-divider');
+const brandTitleEl = document.getElementById('brand-title');
+const brandSubEl = document.getElementById('brand-sub');
+const customTitleEl = document.getElementById('custom-title');
+const customSubtitleEl = document.getElementById('custom-subtitle');
+const customLogoStyleEl = document.getElementById('custom-logo-style');
+const customGridEl = document.getElementById('custom-grid');
+const customTricolorEl = document.getElementById('custom-tricolor');
+const customCompactHeaderEl = document.getElementById('custom-compact-header');
+const customResetBtn = document.getElementById('custom-reset');
+const accentSwatchBtns = Array.from(document.querySelectorAll('[data-accent]'));
 const emptyOpenExplorerBtn = document.getElementById('empty-open-explorer');
 const emptyOpenHealthBtn = document.getElementById('empty-open-health');
 
@@ -169,6 +182,18 @@ let wireSubTab = 'overview';
 let explorerCategory = 'nodes';
 let healthFilter = 'all';
 let logFilterLevel = 0;
+const BRANDING_DEFAULTS = {
+  title: 'MMR E-Driverless',
+  subtitle: 'ROS Graph',
+  logoStyle: 'edl',
+  accent: '#2f81f7',
+  accentDark: '#58a6ff',
+  gridStyle: 'lines',
+  tricolor: true,
+  compactHeader: false,
+};
+
+let branding = { ...BRANDING_DEFAULTS };
 let lastRenderState = { mode: 'all', ids: [], nodeMap: new Map(), topics: [], leafTopics: [], links: [], ports: { outs: {}, ins: {} } };
 
 let logs = [];
@@ -390,6 +415,19 @@ function loadState() {
     if (typeof saved.sidebarWidth === 'number') {
       sidebarWidth = Math.max(340, Math.min(720, saved.sidebarWidth));
     }
+    if (saved.branding && typeof saved.branding === 'object') {
+      const b = saved.branding;
+      branding = {
+        title: typeof b.title === 'string' && b.title.trim() ? b.title.trim().slice(0, 32) : BRANDING_DEFAULTS.title,
+        subtitle: typeof b.subtitle === 'string' ? b.subtitle.trim().slice(0, 36) : BRANDING_DEFAULTS.subtitle,
+        logoStyle: ['edl', 'classic', 'none'].includes(b.logoStyle) ? b.logoStyle : BRANDING_DEFAULTS.logoStyle,
+        accent: /^#[0-9a-f]{6}$/i.test(String(b.accent || '')) ? b.accent : BRANDING_DEFAULTS.accent,
+        accentDark: /^#[0-9a-f]{6}$/i.test(String(b.accentDark || '')) ? b.accentDark : BRANDING_DEFAULTS.accentDark,
+        gridStyle: ['lines', 'dots', 'none'].includes(b.gridStyle) ? b.gridStyle : BRANDING_DEFAULTS.gridStyle,
+        tricolor: typeof b.tricolor === 'boolean' ? b.tricolor : BRANDING_DEFAULTS.tricolor,
+        compactHeader: typeof b.compactHeader === 'boolean' ? b.compactHeader : BRANDING_DEFAULTS.compactHeader,
+      };
+    }
   } catch (_err) {
     // Ignore storage access errors in private contexts.
   }
@@ -412,6 +450,7 @@ function saveState() {
       legendOpen,
       sidebarOpen,
       sidebarWidth,
+      branding,
     }));
   } catch (_err) {
     // Ignore storage quota/privacy failures.
@@ -439,6 +478,54 @@ function applyLegendState() {
   legendBodyEl.setAttribute('aria-hidden', legendOpen ? 'false' : 'true');
   legendToggleBtn.setAttribute('aria-expanded', legendOpen ? 'true' : 'false');
   legendChevronEl.textContent = legendOpen ? '▾' : '▴';
+}
+
+/** Apply saved branding, logo style, accent color, header density, and canvas grid preferences. */
+function applyBranding(syncInputs = true) {
+  const title = branding.title.trim() || BRANDING_DEFAULTS.title;
+  const sub = branding.subtitle.trim();
+  if (brandTitleEl) brandTitleEl.textContent = title;
+  if (brandSubEl) {
+    brandSubEl.textContent = sub;
+    brandSubEl.hidden = !sub;
+  }
+  if (typeof document !== 'undefined') {
+    document.title = sub ? `${title} · ${sub}` : title;
+    if (document.documentElement && document.documentElement.style) {
+      document.documentElement.style.setProperty('--accent', branding.accent);
+      document.documentElement.style.setProperty('--accent-on-dark', branding.accentDark);
+    }
+  }
+  if (brandLogoEl) {
+    const showLogo = branding.logoStyle !== 'none';
+    brandLogoEl.hidden = !showLogo;
+    if (brandDividerEl) brandDividerEl.hidden = !showLogo;
+    if (showLogo) {
+      const targetSrc = branding.logoStyle === 'classic' ? '/mmr-logo-classic.png' : '/mmr-logo.png';
+      if (brandLogoEl.getAttribute('src') !== targetSrc) brandLogoEl.setAttribute('src', targetSrc);
+      brandLogoEl.classList.toggle('classic', branding.logoStyle === 'classic');
+    }
+  }
+  if (headerEl) {
+    headerEl.classList.toggle('tricolor-on', Boolean(branding.tricolor));
+    headerEl.classList.toggle('compact', Boolean(branding.compactHeader));
+  }
+  if (canvas) {
+    canvas.classList.toggle('grid-dots', branding.gridStyle === 'dots');
+    canvas.classList.toggle('grid-none', branding.gridStyle === 'none');
+  }
+  if (syncInputs) {
+    if (customTitleEl) customTitleEl.value = branding.title;
+    if (customSubtitleEl) customSubtitleEl.value = branding.subtitle;
+  }
+  if (customLogoStyleEl) customLogoStyleEl.value = branding.logoStyle;
+  if (customGridEl) customGridEl.value = branding.gridStyle;
+  if (customTricolorEl) customTricolorEl.checked = Boolean(branding.tricolor);
+  if (customCompactHeaderEl) customCompactHeaderEl.checked = Boolean(branding.compactHeader);
+  accentSwatchBtns.forEach((btn) => {
+    const active = String(btn.dataset.accent || '').toLowerCase() === String(branding.accent).toLowerCase();
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
 }
 
 /** Expand or collapse the visual legend panel and persist the state in localStorage. */
@@ -4079,6 +4166,73 @@ if (toolResetLayoutBtn) {
     autoLayout();
   });
 }
+if (customTitleEl) {
+  customTitleEl.addEventListener('input', () => {
+    branding.title = customTitleEl.value.slice(0, 32);
+    applyBranding(false);
+    saveState();
+  });
+  customTitleEl.addEventListener('blur', () => {
+    branding.title = customTitleEl.value.trim().slice(0, 32) || BRANDING_DEFAULTS.title;
+    applyBranding(true);
+    saveState();
+  });
+}
+if (customSubtitleEl) {
+  customSubtitleEl.addEventListener('input', () => {
+    branding.subtitle = customSubtitleEl.value.slice(0, 36);
+    applyBranding(false);
+    saveState();
+  });
+  customSubtitleEl.addEventListener('blur', () => {
+    branding.subtitle = customSubtitleEl.value.trim().slice(0, 36);
+    applyBranding(true);
+    saveState();
+  });
+}
+if (customLogoStyleEl) {
+  customLogoStyleEl.addEventListener('change', () => {
+    branding.logoStyle = customLogoStyleEl.value;
+    applyBranding();
+    saveState();
+  });
+}
+if (customGridEl) {
+  customGridEl.addEventListener('change', () => {
+    branding.gridStyle = customGridEl.value;
+    applyBranding();
+    saveState();
+  });
+}
+if (customTricolorEl) {
+  customTricolorEl.addEventListener('change', () => {
+    branding.tricolor = customTricolorEl.checked;
+    applyBranding();
+    saveState();
+  });
+}
+if (customCompactHeaderEl) {
+  customCompactHeaderEl.addEventListener('change', () => {
+    branding.compactHeader = customCompactHeaderEl.checked;
+    applyBranding();
+    saveState();
+  });
+}
+accentSwatchBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    branding.accent = btn.dataset.accent || BRANDING_DEFAULTS.accent;
+    branding.accentDark = btn.dataset.accentDark || BRANDING_DEFAULTS.accentDark;
+    applyBranding();
+    saveState();
+  });
+});
+if (customResetBtn) {
+  customResetBtn.addEventListener('click', () => {
+    branding = { ...BRANDING_DEFAULTS };
+    applyBranding();
+    saveState();
+  });
+}
 const emptyOpenConsoleBtn = document.getElementById('empty-open-console');
 if (emptyOpenExplorerBtn) emptyOpenExplorerBtn.addEventListener('click', () => switchTab('tab-explorer'));
 if (emptyOpenHealthBtn) emptyOpenHealthBtn.addEventListener('click', () => switchTab('tab-health'));
@@ -4168,6 +4322,7 @@ function applyTopicSample(sample) {
 
 /* Initial UI restore, legend build, initial HTTP fetch, and live EventSource SSE subscription. */
 loadState();
+applyBranding();
 applySidebarState();
 applyLegendState();
 renderLegend();

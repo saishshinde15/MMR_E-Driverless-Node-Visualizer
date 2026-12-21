@@ -3,13 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MMR ROS Graph</title>
+  <title>MMR E-Driverless · ROS Graph</title>
+  <link rel="icon" type="image/png" href="/mmr-favicon.png">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <!-- Top bar: status, view mode, search, and panel toggle -->
-  <header>
-    <div class="brand">MMR <span>ROS Graph</span></div>
+  <!-- Top bar: MMR branding, telemetry status, view mode, search, and panel toggle -->
+  <header id="topbar" class="tricolor-on">
+    <div class="brand" id="brand">
+      <img id="brand-logo" class="brand-logo" src="/mmr-logo.png" alt="MoRe Modena Racing" decoding="async">
+      <span id="brand-divider" class="brand-divider" aria-hidden="true"></span>
+      <div class="brand-text">
+        <span id="brand-title" class="brand-title">MMR E-Driverless</span>
+        <span id="brand-sub" class="brand-sub">ROS Graph</span>
+      </div>
+    </div>
+    <span class="header-sep" aria-hidden="true"></span>
     <div class="status">
       <span id="live" class="live">live</span>
       <span id="counts">waiting</span>
@@ -202,6 +211,65 @@
                     <span class="menu-row-hint">Enclosure boxes</span>
                   </span>
                 </label>
+              </div>
+
+              <div class="menu-section">
+                <div class="menu-section-head">Branding &amp; header</div>
+                <div class="brand-custom-grid">
+                  <label class="custom-field">
+                    <span>Team title</span>
+                    <input id="custom-title" type="text" class="panel-search" maxlength="32" value="MMR E-Driverless" placeholder="MMR E-Driverless">
+                  </label>
+                  <label class="custom-field">
+                    <span>Session / car label</span>
+                    <input id="custom-subtitle" type="text" class="panel-search" maxlength="36" value="ROS Graph" placeholder="e.g. M26-DL · Track Test">
+                  </label>
+                  <div class="custom-row-2">
+                    <label class="custom-field">
+                      <span>Logo mark</span>
+                      <select id="custom-logo-style" class="custom-select" aria-label="Header logo style">
+                        <option value="edl">E-Driverless</option>
+                        <option value="classic">Classic MMR</option>
+                        <option value="none">Text only</option>
+                      </select>
+                    </label>
+                    <label class="custom-field">
+                      <span>Canvas grid</span>
+                      <select id="custom-grid" class="custom-select" aria-label="Canvas background grid style">
+                        <option value="lines">Lines</option>
+                        <option value="dots">Dots</option>
+                        <option value="none">None</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="custom-field">
+                    <span>Accent color</span>
+                    <div id="accent-swatches" class="accent-swatches" role="group" aria-label="Workspace accent color">
+                      <button type="button" class="accent-swatch" data-accent="#2f81f7" data-accent-dark="#58a6ff" aria-label="MMR Blue" aria-pressed="true" title="MMR Blue" style="--sw:#2f81f7"></button>
+                      <button type="button" class="accent-swatch" data-accent="#c92a2a" data-accent-dark="#f87171" aria-label="Racing Red" aria-pressed="false" title="Racing Red" style="--sw:#c92a2a"></button>
+                      <button type="button" class="accent-swatch" data-accent="#0f766e" data-accent-dark="#2dd4bf" aria-label="Telemetry Teal" aria-pressed="false" title="Telemetry Teal" style="--sw:#0f766e"></button>
+                      <button type="button" class="accent-swatch" data-accent="#b45309" data-accent-dark="#fbbf24" aria-label="Track Amber" aria-pressed="false" title="Track Amber" style="--sw:#b45309"></button>
+                      <button type="button" class="accent-swatch" data-accent="#475569" data-accent-dark="#cbd5e1" aria-label="Neutral Slate" aria-pressed="false" title="Neutral Slate" style="--sw:#475569"></button>
+                    </div>
+                  </div>
+                  <label class="menu-row-toggle">
+                    <input id="custom-tricolor" type="checkbox" checked>
+                    <span class="menu-row-text">
+                      <span>Tricolor accent strip</span>
+                      <span class="menu-row-hint">Italian racing edge under MMR logo</span>
+                    </span>
+                  </label>
+                  <label class="menu-row-toggle">
+                    <input id="custom-compact-header" type="checkbox">
+                    <span class="menu-row-text">
+                      <span>Compact header</span>
+                      <span class="menu-row-hint">Single-line 42px top bar</span>
+                    </span>
+                  </label>
+                  <div class="menu-action-row">
+                    <button type="button" id="custom-reset" class="btn-small">Reset branding defaults</button>
+                  </div>
+                </div>
               </div>
 
               <div class="menu-section">

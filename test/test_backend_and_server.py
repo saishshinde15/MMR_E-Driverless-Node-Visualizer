@@ -558,9 +558,33 @@ class BridgeAndServerTests(unittest.TestCase):
             status_line = head.splitlines()[0]
             return status_line, head, body
 
+        def run_raw_request(raw_http):
+            req_buf = io.BytesIO(raw_http.encode('utf-8'))
+            resp_buf = io.BytesIO()
+
+            class _Sock:
+                def makefile(self, mode, *_args):
+                    return req_buf if 'r' in mode else resp_buf
+
+                def sendall(self, data):
+                    resp_buf.write(data)
+
+            handler_cls(_Sock(), ('127.0.0.1', 12345), SimpleNamespace())
+            head_b, body_b = resp_buf.getvalue().split(b'\r\n\r\n', 1)
+            head = head_b.decode('utf-8')
+            return head.splitlines()[0], head, body_b
+
         status, _h, body = run_request('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n')
         self.assertIn('200 OK', status)
         self.assertIn('MMR', body)
+        self.assertIn('/mmr-logo.png', body)
+        self.assertIn('/mmr-favicon.png', body)
+
+        for asset_path in ('/mmr-logo.png', '/mmr-logo-classic.png', '/mmr-favicon.png', '/favicon.ico'):
+            status, head, body_b = run_raw_request(f'GET {asset_path} HTTP/1.1\r\nHost: localhost\r\n\r\n')
+            self.assertIn('200 OK', status)
+            self.assertIn('Content-Type: image/png', head)
+            self.assertTrue(body_b.startswith(b'\x89PNG\r\n\x1a\n'))
 
         status, _h, body = run_request('GET /api/graph HTTP/1.1\r\nHost: localhost\r\n\r\n')
         self.assertIn('200 OK', status)
